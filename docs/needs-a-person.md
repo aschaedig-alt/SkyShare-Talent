@@ -1671,6 +1671,27 @@ to, and Recruiting > Offers is missing from their menu.
 
 ---
 
+### 102. The party store front desk has not been used by hand on a real iPad
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+The party store page is now a front desk: Check-in desk, Holiday shop, item pictures
+with crop and zoom, Fill in from an invoice, and Email the receipt (ac4021b). Checked by
+the session: an order and its to-order lines on a throwaway store, then deleted.
+NOT checked: a real crop by hand, a real invoice scan, a real receipt send, a real iPad,
+and the no-login picture route on the live site.
+
+**How to check it:** crop a real mock-up PDF and an iPhone photo in Items, run Fill in
+from an invoice on the real TRUWEAR invoice, send one receipt to the test inbox, and
+open an employee's pre-order link signed out to confirm the pictures show on the live
+site.
+
+**What would count as a pass:** each works, and the pre-order page shows the pictures
+without a login.
+
+---
+
 ## Closed
 
 ### 2. Private HR notes have never been loaded by a non-HR viewer
