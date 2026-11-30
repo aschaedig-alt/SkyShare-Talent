@@ -1692,6 +1692,26 @@ without a login.
 
 ---
 
+### 103. Party photo upload has not been used from a real phone
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+Party photos by continent (740a20f): a QR card per continent table, a no-login upload
+page on the guest's phone, and in Manage store, Photos, a gallery by continent with hide
+and zip downloads. Checked by the session: one upload through the real public path,
+read back by HR, hidden, then removed. NOT checked: a real phone, a video, a zip
+download, or the printed QR.
+
+**How to check it:** print one continent card, scan it with an iPhone and an Android
+phone, upload two photos and a short video, then in Manage store, Photos, check both
+appear under that continent and Download all gives a zip with all three.
+
+**What would count as a pass:** all three uploads land and the zip opens. Then hide or
+delete the test photos.
+
+---
+
 ## Closed
 
 ### 2. Private HR notes have never been loaded by a non-HR viewer
