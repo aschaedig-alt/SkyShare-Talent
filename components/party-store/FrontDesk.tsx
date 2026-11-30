@@ -12,6 +12,8 @@ import { StoreSettingsTab } from "@/components/party-store/StoreSettingsTab";
 import { ItemPictureEditor, removeItemPicture, uploadItemPicture } from "@/components/party-store/ItemPictureEditor";
 import { ReceiptEmailDialog } from "@/components/party-store/ReceiptEmailDialog";
 import { StoreInvoiceScan } from "@/components/party-store/StoreInvoiceScan";
+import { RaffleTab } from "@/components/party-store/RaffleTab";
+import { PartyPhotosTab } from "@/components/party-store/PartyPhotosTab";
 import { formatCents, type StoreItemView, type StoreOrderView, type StorePersonView, type StoreSummary } from "@/lib/party-store/shared";
 import type { StoreCall } from "@/components/party-store/PartyStoreWorkspace";
 
@@ -31,6 +33,11 @@ import type { StoreCall } from "@/components/party-store/PartyStoreWorkspace";
 //  - "Hand the iPad to Avery" locks the screen to that one person until staff finish.
 //  - After a charge: "Email <name> the receipt" (ReceiptEmailDialog, through Front
 //    with the send guard). Nothing sends unless someone presses Send.
+//  - "Add credit" at checkout for a game or prize won (his ask, Nov 30): stored as an
+//    order of kind CREDIT with a negative total, so it shows on their receipts and
+//    can be taken back with Remove credit.
+//  - Manage store also holds the Raffle (prizes, who won what) and Photos (a QR per
+//    continent table; guests upload with no login; HR sees and downloads them).
 //  - No all-caps text anywhere (his rule for this page).
 
 /** His pick, Nov 30: checkboxes, "Check-in complete", amount centred, navy first lines. */
@@ -44,7 +51,7 @@ const DESK_OPTIONS: AtelierOptions = {
   firstLine: "navy"
 };
 
-type Station = "desk" | "shop" | "orders" | "items" | "balances" | "settings";
+type Station = "desk" | "shop" | "orders" | "items" | "raffle" | "photos" | "balances" | "settings";
 type Cart = Record<string, number>;
 
 const first = (name: string) => name.split(/\s+/)[0] ?? name;
@@ -165,6 +172,72 @@ function CartLines({ cart, items }: { cart: Cart; items: StoreItemView[] }) {
   );
 }
 
+/** Quick amounts for games and prizes; any other amount can be typed. */
+const CREDIT_AMOUNTS = [5, 10, 20, 25];
+const CREDIT_REASONS = ["Game winner", "Prize", "Raffle"];
+
+/** "Add credit" at checkout: a game or prize won. Opens in place under the cart. */
+function AddCredit({ name, onAdd }: { name: string; onAdd: (dollars: string, reason: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!open)
+    return (
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        <Plus className="h-3.5 w-3.5" /> Add credit for a game or prize
+      </Button>
+    );
+  return (
+    <div className="rounded border border-brand-gold/50 bg-white p-3 dark:bg-brand-panel">
+      <p className={R.listTitle}>Add credit for {first(name)}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {CREDIT_AMOUNTS.map((n) => (
+          <button key={n} type="button" onClick={() => setAmount(String(n))} className={clsx(R.segment, "border text-xs font-semibold", amount === String(n) ? R.segmentOn : clsx(R.segmentOff, "border-brand-lea/15 dark:border-white/10"))}>
+            ${n}
+          </button>
+        ))}
+        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Other $" aria-label="Credit amount in dollars" className={clsx(R.input, "w-20")} />
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {CREDIT_REASONS.map((r) => (
+          <button key={r} type="button" onClick={() => setReason(r)} className={clsx(R.segment, "border text-xs font-semibold", reason === r ? R.segmentOn : clsx(R.segmentOff, "border-brand-lea/15 dark:border-white/10"))}>
+            {r}
+          </button>
+        ))}
+      </div>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What for, like Ring toss winner" aria-label="What the credit is for" className={clsx(R.input, "mt-2")} />
+      {err ? <p className="mt-1 text-xs text-red-600 dark:text-red-400">{err}</p> : null}
+      <div className="mt-2 flex gap-2">
+        <Button
+          size="sm"
+          variant="gold"
+          disabled={busy}
+          onClick={async () => {
+            if (!amount.trim()) return setErr("Pick or type an amount.");
+            if (!reason.trim()) return setErr("Say what it is for.");
+            setBusy(true);
+            setErr(null);
+            const ok = await onAdd(amount.trim(), reason.trim());
+            setBusy(false);
+            if (ok) {
+              setOpen(false);
+              setAmount("");
+              setReason("");
+            }
+          }}
+        >
+          Add {amount.trim() ? `${amount.trim().replace(/^\$/, "")}` : "credit"}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => (setOpen(false), setErr(null))}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; call: StoreCall; refresh: () => Promise<void> }) {
   const storeId = summary.store.id;
   const items = useMemo(() => summary.items.filter((i) => i.active), [summary.items]);
@@ -193,7 +266,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
   const over = shopper ? total > shopper.balanceCents : false;
   const active = people.filter((p) => p.checkedInAt && !p.doneAt);
   const finished = people.filter((p) => p.checkedInAt && p.doneAt);
-  const admin = station === "orders" || station === "items" || station === "balances" || station === "settings";
+  const admin = station !== "desk" && station !== "shop";
   const t = summary.totals;
 
   // A shopper who was finished or undone elsewhere (another register) drops out here too.
@@ -284,7 +357,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
       credit: p.balanceCents / 100,
       checkedIn: Boolean(p.checkedInAt),
       finished: Boolean(p.doneAt),
-      hasOrders: summary.orders.some((o) => o.newHireId === p.newHireId && o.status !== "CANCELED")
+      hasOrders: summary.orders.some((o) => o.newHireId === p.newHireId && o.status !== "CANCELED" && o.kind !== "CREDIT")
     })),
     total: people.length,
     filter,
@@ -370,6 +443,18 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
       setShopperId(null);
       setCart({});
     }
+  }
+
+  async function addCredit(dollars: string, reason: string) {
+    if (!shopper) return false;
+    const res = await call(`/api/events/store/${storeId}/credit`, { newHireId: shopper.newHireId, amount: dollars, reason });
+    if (!res.ok) {
+      setError(res.message ?? "Could not add the credit.");
+      return false;
+    }
+    const left = typeof res.data?.balanceCents === "number" ? res.data.balanceCents : null;
+    say(`Added credit for ${shopper.name} (${reason}).${left !== null ? ` ${formatCents(left)} to spend now.` : ""}`);
+    return true;
   }
 
   // ---------------------------------------------------------------- the iPad, handed over
@@ -538,6 +623,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
                 Done, nothing to buy
               </Button>
             ) : null}
+            {shopper ? <AddCredit key={shopper.newHireId} name={shopper.name} onAdd={addCredit} /> : null}
           </div>
         </aside>
       </div>
@@ -548,6 +634,8 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
     ? ([
         ["orders", `Completed orders${summary.orders.length ? ` (${summary.orders.length})` : ""}`],
         ["items", "Items"],
+        ["raffle", "Raffle"],
+        ["photos", "Photos"],
         ["balances", "Balance sheet"],
         ["settings", "Settings"]
       ] as const)
@@ -599,6 +687,8 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
         <OrdersView summary={summary} call={call} orderFor={orderFor} setOrderFor={setOrderFor} email={setEmailOrderId} say={say} />
       ) : null}
       {station === "items" ? <ItemsAdmin summary={summary} call={call} refresh={refresh} say={say} /> : null}
+      {station === "raffle" ? <RaffleTab storeId={storeId} /> : null}
+      {station === "photos" ? <PartyPhotosTab storeId={storeId} /> : null}
       {station === "balances" ? <BalanceSheetTab summary={summary} call={call} /> : null}
       {station === "settings" ? <StoreSettingsTab summary={summary} call={call} /> : null}
 
@@ -649,15 +739,19 @@ function OrdersView({
     }
 
   async function act(o: StoreOrderView, action: "cancel" | "fulfill" | "unfulfill") {
-    if (action === "cancel" && !window.confirm(`Refund ${formatCents(o.totalCents)} to ${o.personName}? Items from the box go back into stock. The receipt is kept, marked refunded.`)) return;
+    const question =
+      o.kind === "CREDIT"
+        ? `Take back the ${formatCents(-o.totalCents)} credit from ${o.personName}? It is kept on the list, marked removed.`
+        : `Refund ${formatCents(o.totalCents)} to ${o.personName}? Items from the box go back into stock. The receipt is kept, marked refunded.`;
+    if (action === "cancel" && !window.confirm(question)) return;
     setError(null);
     const res = await call(`/api/events/store/orders/${o.id}`, { action }, "PATCH");
     if (!res.ok) setError(res.message ?? "That did not save.");
-    else if (action === "cancel") say(`Refunded ${formatCents(o.totalCents)} to ${o.personName}.`);
+    else if (action === "cancel") say(o.kind === "CREDIT" ? `Removed the credit from ${o.personName}.` : `Refunded ${formatCents(o.totalCents)} to ${o.personName}.`);
   }
 
   const chip = (o: StoreOrderView) =>
-    o.status === "CANCELED" ? "Refunded" : o.kind === "PREORDER" ? (o.status === "PENDING" ? "Pre-order to fill" : "Pre-order picked up") : o.toOrderCount ? "Part on order" : "Complete";
+    o.kind === "CREDIT" ? (o.status === "CANCELED" ? "Credit removed" : "Credit added") : o.status === "CANCELED" ? "Refunded" : o.kind === "PREORDER" ? (o.status === "PENDING" ? "Pre-order to fill" : "Pre-order picked up") : o.toOrderCount ? "Part on order" : "Complete";
 
   return (
     <section className={R.panel}>
@@ -741,6 +835,11 @@ function OrdersView({
                 </div>
                 <span className={R.chip}>{chip(o)}</span>
               </div>
+              {o.kind === "CREDIT" ? (
+                <p className="mt-2 text-sm text-brand-lea dark:text-slate-100">
+                  {o.note ?? "Credit added"} <span className="font-semibold text-emerald-700 dark:text-emerald-300">+{formatCents(-o.totalCents)}</span>
+                </p>
+              ) : null}
               <ul className="mt-2 space-y-1 text-sm">
                 {o.lines.map((l, k) => (
                   <li key={k} className="flex items-center justify-between gap-2">
@@ -756,7 +855,7 @@ function OrdersView({
                 ))}
               </ul>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-brand-lea/10 pt-2 text-sm dark:border-white/10">
-                <span className={R.strong}>Total {formatCents(o.totalCents)}</span>
+                <span className={R.strong}>{o.kind === "CREDIT" ? `Credit +${formatCents(-o.totalCents)}` : `Total ${formatCents(o.totalCents)}`}</span>
                 {o.status !== "CANCELED" ? (
                   <span className="flex flex-wrap items-center gap-3">
                     {o.kind === "PREORDER" ? (
@@ -764,11 +863,13 @@ function OrdersView({
                         {o.status === "PENDING" ? "Mark picked up" : "Not picked up yet"}
                       </Button>
                     ) : null}
-                    <Button size="sm" variant="link" onClick={() => email(o.id)}>
-                      Email receipt
-                    </Button>
+                    {o.kind !== "CREDIT" ? (
+                      <Button size="sm" variant="link" onClick={() => email(o.id)}>
+                        Email receipt
+                      </Button>
+                    ) : null}
                     <Button size="sm" variant="link" onClick={() => void act(o, "cancel")}>
-                      Refund
+                      {o.kind === "CREDIT" ? "Remove credit" : "Refund"}
                     </Button>
                   </span>
                 ) : null}

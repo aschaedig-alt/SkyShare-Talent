@@ -61,6 +61,8 @@ export type StorePersonView = {
   startingCents: number;
   saleCents: number;
   preorderCents: number;
+  /** Credit added at the party (games, prizes). */
+  creditCents: number;
   balanceCents: number;
   checkedInAt: string | null;
   /** Their shopping is finished: off the Holiday shop list, still checked in. */
@@ -77,9 +79,12 @@ export type StorePersonView = {
 
 export type StoreOrderView = {
   id: string;
-  kind: "SALE" | "PREORDER";
+  /** CREDIT = credit added at the party; its totalCents is negative and it has no lines. */
+  kind: "SALE" | "PREORDER" | "CREDIT";
   status: string;
   totalCents: number;
+  /** Why a CREDIT was added ("Ring toss winner"). */
+  note: string | null;
   personName: string;
   newHireId: string;
   createdBy: string | null;
@@ -109,6 +114,7 @@ export type StoreSummary = {
     issuedCents: number;
     spentAtPartyCents: number;
     preorderedCents: number;
+    creditAddedCents: number;
     leftCents: number;
     pendingPreorders: number;
   };

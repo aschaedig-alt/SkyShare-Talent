@@ -31,7 +31,7 @@ export async function GET(request: Request, ctx: Ctx) {
         rows.push([
           o.createdAt,
           o.personName,
-          o.kind === "SALE" ? "Sale" : "Pre-order",
+          o.kind === "SALE" ? "Sale" : o.kind === "CREDIT" ? `Credit added: ${o.note ?? ""}` : "Pre-order",
           o.status,
           o.lines.map((l) => `${l.quantity} x ${l.itemName}${l.toOrder ? ` (${l.toOrder} to order)` : ""}`).join("; "),
           dollars(o.totalCents),

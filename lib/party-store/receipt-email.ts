@@ -85,6 +85,7 @@ async function loadReceipt(orderId: string): Promise<ReceiptData> {
       storeId: true,
       accountId: true,
       status: true,
+      kind: true,
       totalCents: true,
       lines: { select: { quantity: true, toOrder: true, unitCents: true, item: { select: { name: true } } } },
       store: { select: { name: true, event: { select: { name: true } } } },
@@ -92,6 +93,8 @@ async function loadReceipt(orderId: string): Promise<ReceiptData> {
     }
   });
   if (!order) throw new StoreError("That order no longer exists.", 404);
+  // Credit added at the party is not a purchase - there is nothing to send a receipt for.
+  if (order.kind === "CREDIT") throw new StoreError("That is credit added at the party, not an order, so there is no receipt.");
 
   // The same rule as server.ts balanceOf: every order that was not refunded counts.
   const spent = await prisma.partyStoreOrder.aggregate({

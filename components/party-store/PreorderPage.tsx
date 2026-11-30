@@ -172,11 +172,15 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
             {view.orders.map((o) => (
               <li key={o.id} className="py-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-sm text-brand-lea dark:text-slate-100">{o.lines.map((l) => `${l.quantity} × ${l.itemName}`).join(", ")}</p>
-                  <p className="shrink-0 text-sm font-semibold text-brand-lea dark:text-slate-100">{formatCents(o.totalCents)}</p>
+                  <p className="text-sm text-brand-lea dark:text-slate-100">
+                    {o.kind === "CREDIT" ? `Credit added${o.note ? `: ${o.note}` : ""}` : o.lines.map((l) => `${l.quantity} × ${l.itemName}`).join(", ")}
+                  </p>
+                  <p className="shrink-0 text-sm font-semibold text-brand-lea dark:text-slate-100">
+                    {o.kind === "CREDIT" ? `+${formatCents(-o.totalCents)}` : formatCents(o.totalCents)}
+                  </p>
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
-                  <p className="text-xs text-brand-grey dark:text-slate-400">{STATUS_LABEL[o.status] ?? o.status}</p>
+                  <p className="text-xs text-brand-grey dark:text-slate-400">{o.kind === "CREDIT" ? (o.status === "CANCELED" ? "Removed" : "Won at the party") : STATUS_LABEL[o.status] ?? o.status}</p>
                   {o.kind === "PREORDER" && o.status === "PENDING" ? (
                     <button onClick={() => cancel(o.id)} className="text-xs text-red-600 hover:underline dark:text-red-400">
                       Cancel

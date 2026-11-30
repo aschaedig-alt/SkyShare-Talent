@@ -26,6 +26,12 @@ import type { CreditStatus, StoreItemView, StoreOrderView, StorePersonView, Stor
 // toOrder = how many were not in the box: paid for now, ordered by HR, and never
 // taken out of on-hand. Only quantity - toOrder comes out of the box.
 //
+// CREDIT ADDED AT THE PARTY (his ask, Nov 30 2026: "manually add credits at checkout
+// for games or prizes won"): an order of kind CREDIT, status COMPLETE, no lines,
+// totalCents NEGATIVE, note = why. The balance rule above needs no change - it
+// subtracts order totals, so a negative total adds credit. Removing it (cancel) is
+// refused if they have already spent it.
+//
 // FINISHED SHOPPING: doneAt on the account. Charging someone at the party, or
 // "Done, nothing to buy", sets it; "Shop again" and undoing the check-in clear it.
 // The Holiday shop lists everyone checked in without it.
@@ -168,6 +174,23 @@ export async function placeOrder(input: {
   });
 }
 
+/** Add credit to somebody's balance: a game or a prize won at the party. */
+export async function addCredit(input: { storeId: string; newHireId: string; cents: unknown; reason: unknown; createdBy: string | null }) {
+  const cents = typeof input.cents === "number" ? Math.round(input.cents) : Number.NaN;
+  if (!Number.isFinite(cents) || cents < 1 || cents > 100_000) throw new StoreError("Give an amount between $0.01 and $1,000.");
+  const reason = typeof input.reason === "string" ? input.reason.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  if (!reason) throw new StoreError("Say what it is for, like Ring toss winner.");
+  return prisma.$transaction(async (tx) => {
+    await lockStore(tx, input.storeId);
+    const account = await ensureAccount(tx, input.storeId, input.newHireId);
+    const order = await tx.partyStoreOrder.create({
+      data: { storeId: input.storeId, accountId: account.id, kind: "CREDIT", status: "COMPLETE", totalCents: -cents, note: reason, createdBy: input.createdBy }
+    });
+    const balance = await balanceOf(tx, account.id, account.startingCents);
+    return { orderId: order.id, balanceCents: balance };
+  });
+}
+
 /** Cancel = refund: the credit and the stock both come back. Kept, not deleted. */
 export async function cancelOrder(orderId: string, opts: { onlyPendingPreorder?: boolean; accountId?: string } = {}) {
   return prisma.$transaction(async (tx) => {
@@ -176,6 +199,11 @@ export async function cancelOrder(orderId: string, opts: { onlyPendingPreorder?:
     await lockStore(tx, order.storeId);
     if (opts.accountId && order.accountId !== opts.accountId) throw new StoreError("That order no longer exists.", 404);
     if (order.status === "CANCELED") return order;
+    if (order.kind === "CREDIT") {
+      const account = await tx.partyStoreAccount.findUnique({ where: { id: order.accountId } });
+      const balance = account ? await balanceOf(tx, account.id, account.startingCents) : 0;
+      if (balance + order.totalCents < 0) throw new StoreError("They have already spent that credit, so it can't be taken back.");
+    }
     if (opts.onlyPendingPreorder && !(order.kind === "PREORDER" && order.status === "PENDING")) {
       throw new StoreError("That order has already been filled, so it can't be changed here. Ask HR.");
     }
@@ -307,8 +335,13 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
   const ordered = new Map<string, number>();
   const salesByAccount = new Map<string, number>();
   const preByAccount = new Map<string, number>();
+  const creditByAccount = new Map<string, number>();
   for (const order of orders) {
     if (order.status === "CANCELED") continue;
+    if (order.kind === "CREDIT") {
+      creditByAccount.set(order.accountId, (creditByAccount.get(order.accountId) ?? 0) - order.totalCents);
+      continue;
+    }
     const target = order.kind === "SALE" ? salesByAccount : preByAccount;
     target.set(order.accountId, (target.get(order.accountId) ?? 0) + order.totalCents);
     for (const line of order.lines) {
@@ -345,7 +378,8 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
     const startingCents = account?.startingCents ?? store.startingCreditCents;
     const saleCents = account ? salesByAccount.get(account.id) ?? 0 : 0;
     const preorderCents = account ? preByAccount.get(account.id) ?? 0 : 0;
-    const balanceCents = startingCents - saleCents - preorderCents;
+    const creditCents = account ? creditByAccount.get(account.id) ?? 0 : 0;
+    const balanceCents = startingCents + creditCents - saleCents - preorderCents;
     let status: CreditStatus = "UNUSED";
     if (startingCents > 0 && balanceCents <= 0) status = "SPENT";
     else if (preorderCents > 0) status = "PREORDERED";
@@ -360,6 +394,7 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
       startingCents,
       saleCents,
       preorderCents,
+      creditCents,
       balanceCents,
       checkedInAt: account?.checkedInAt?.toISOString() ?? null,
       doneAt: account?.doneAt?.toISOString() ?? null,
@@ -375,7 +410,8 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
   const nameByHire = new Map([...roster, ...former].map((p) => [p.id, p.name]));
   const orderViews: StoreOrderView[] = orders.map((o) => ({
     id: o.id,
-    kind: o.kind === "PREORDER" ? "PREORDER" : "SALE",
+    kind: o.kind === "PREORDER" ? "PREORDER" : o.kind === "CREDIT" ? "CREDIT" : "SALE",
+    note: o.note,
     status: o.status,
     totalCents: o.totalCents,
     personName: nameByHire.get(o.account.newHireId) ?? "(removed)",
@@ -407,6 +443,7 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
       issuedCents: current.reduce((sum, p) => sum + p.startingCents, 0),
       spentAtPartyCents: people.reduce((sum, p) => sum + p.saleCents, 0),
       preorderedCents: people.reduce((sum, p) => sum + p.preorderCents, 0),
+      creditAddedCents: people.reduce((sum, p) => sum + p.creditCents, 0),
       leftCents: people.reduce((sum, p) => sum + p.balanceCents, 0),
       pendingPreorders: orderViews.filter((o) => o.kind === "PREORDER" && o.status === "PENDING").length
     },
@@ -446,6 +483,6 @@ export async function getLinkView(token: string) {
       })),
     orders: summary.orders
       .filter((o) => o.newHireId === account.newHireId)
-      .map((o) => ({ id: o.id, kind: o.kind, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt, lines: o.lines }))
+      .map((o) => ({ id: o.id, kind: o.kind, status: o.status, totalCents: o.totalCents, note: o.note, createdAt: o.createdAt, lines: o.lines }))
   };
 }
