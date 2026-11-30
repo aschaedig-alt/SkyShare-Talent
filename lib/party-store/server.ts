@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { CURRENT_EMPLOYEE_WHERE } from "@/lib/data/current-employee";
 import { cardLinkOrigin } from "@/lib/new-hire-contacts/hire-card-link";
+import { getGuestList, setGuest } from "@/lib/events/guest-list";
 import type { CreditStatus, StoreItemView, StoreOrderView, StorePersonView, StoreSummary } from "@/lib/party-store/shared";
 
 // ---------------------------------------------------------------------------
@@ -18,6 +19,16 @@ import type { CreditStatus, StoreItemView, StoreOrderView, StorePersonView, Stor
 // STOCK: sold = completed sales + fulfilled pre-orders; held = pending pre-orders;
 // on hand = startingQty - sold - held. A pre-order holds stock the moment it is
 // placed, so the register can never sell the last one to somebody else.
+//
+// WHAT WE DO NOT HAVE IS ORDERED, NOT REFUSED (his rule, Nov 30 2026: "if we don't
+// have them in stock, we'll order them"). An item may have no count at all
+// (tracked = false; inStock says whether we have it). On every order line,
+// toOrder = how many were not in the box: paid for now, ordered by HR, and never
+// taken out of on-hand. Only quantity - toOrder comes out of the box.
+//
+// FINISHED SHOPPING: doneAt on the account. Charging someone at the party, or
+// "Done, nothing to buy", sets it; "Shop again" and undoing the check-in clear it.
+// The Holiday shop lists everyone checked in without it.
 //
 // RACES: every charge takes a per-store advisory lock inside its transaction, so
 // two registers (or a register and a phone) cannot both spend the last dollar or
@@ -69,9 +80,9 @@ async function balanceOf(tx: Tx, accountId: string, startingCents: number) {
 async function onHandOf(tx: Tx, itemId: string, startingQty: number) {
   const used = await tx.partyStoreOrderLine.aggregate({
     where: { itemId, order: { status: { not: "CANCELED" } } },
-    _sum: { quantity: true }
+    _sum: { quantity: true, toOrder: true }
   });
-  return startingQty - (used._sum.quantity ?? 0);
+  return startingQty - ((used._sum.quantity ?? 0) - (used._sum.toOrder ?? 0));
 }
 
 export type OrderLineInput = { itemId: string; quantity: number };
@@ -118,13 +129,13 @@ export async function placeOrder(input: {
     const byId = new Map(items.map((i) => [i.id, i]));
 
     let total = 0;
+    const toOrderBy = new Map<string, number>();
     for (const line of lines) {
       const item = byId.get(line.itemId);
       if (!item || !item.active) throw new StoreError("One of those items is no longer for sale.");
-      const onHand = await onHandOf(tx, item.id, item.startingQty);
-      if (line.quantity > onHand) {
-        throw new StoreError(onHand > 0 ? `Only ${onHand} ${item.name} left.` : `${item.name} is sold out.`);
-      }
+      // What the box can give; the rest is ordered for them.
+      const fromBox = item.tracked ? Math.max(0, Math.min(line.quantity, await onHandOf(tx, item.id, item.startingQty))) : item.inStock ? line.quantity : 0;
+      toOrderBy.set(item.id, line.quantity - fromBox);
       total += item.priceCents * line.quantity;
     }
 
@@ -142,15 +153,15 @@ export async function placeOrder(input: {
         totalCents: total,
         createdBy: input.createdBy,
         lines: {
-          create: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitCents: byId.get(l.itemId)!.priceCents }))
+          create: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, toOrder: toOrderBy.get(l.itemId) ?? 0, unitCents: byId.get(l.itemId)!.priceCents }))
         }
       }
     });
-    // Ringing somebody up means they are here.
-    if (input.kind === "SALE" && !account.checkedInAt) {
+    // Ringing somebody up means they are here, and their shopping is done.
+    if (input.kind === "SALE") {
       await tx.partyStoreAccount.update({
         where: { id: account.id },
-        data: { checkedInAt: new Date(), checkedInBy: input.createdBy }
+        data: { checkedInAt: account.checkedInAt ?? new Date(), checkedInBy: account.checkedInBy ?? input.createdBy, doneAt: new Date() }
       });
     }
     return { orderId: order.id, totalCents: total, balanceCents: balance - total };
@@ -188,9 +199,33 @@ export async function setCheckedIn(storeId: string, newHireId: string, checkedIn
     const account = await ensureAccount(tx, storeId, newHireId);
     return tx.partyStoreAccount.update({
       where: { id: account.id },
-      data: checkedIn ? { checkedInAt: account.checkedInAt ?? new Date(), checkedInBy: by } : { checkedInAt: null, checkedInBy: null }
+      data: checkedIn ? { checkedInAt: account.checkedInAt ?? new Date(), checkedInBy: by } : { checkedInAt: null, checkedInBy: null, doneAt: null }
     });
   });
+}
+
+/** Finished shopping (off the Holiday shop list), or back to shopping. Must be checked in. */
+export async function setDone(storeId: string, newHireId: string, done: boolean) {
+  return prisma.$transaction(async (tx) => {
+    const account = await ensureAccount(tx, storeId, newHireId);
+    if (done && !account.checkedInAt) throw new StoreError("Check them in first.");
+    return tx.partyStoreAccount.update({ where: { id: account.id }, data: { doneAt: done ? new Date() : null } });
+  });
+}
+
+/**
+ * A guest who came with them but was not on the RSVP (or a second one). Written to
+ * the party's guest list, so the head count there is right too.
+ */
+export async function addDoorGuest(storeId: string, newHireId: string, guestName: string, actor: string | null) {
+  const name = guestName.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!name) throw new StoreError("Type the guest's name.");
+  const store = await prisma.partyStore.findUnique({ where: { id: storeId }, select: { eventId: true } });
+  if (!store?.eventId) throw new StoreError("This store is not tied to an event, so there is no guest list to add to.");
+  const list = await getGuestList(store.eventId);
+  const row = list.rows.find((r) => r.newHireId === newHireId);
+  const existing = row?.plusOne && row.guestName ? row.guestName.trim() : "";
+  await setGuest(store.eventId, newHireId, { plusOne: true, guestName: existing ? `${existing}; ${name} (at the door)` : `${name} (at the door)` }, actor);
 }
 
 /** The person's personal pre-order link token, made once and kept. */
@@ -237,10 +272,24 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
     }),
     prisma.newHire.findMany({
       where: CURRENT_EMPLOYEE_WHERE,
-      select: { id: true, name: true, department: true, ssEmail: true },
+      select: { id: true, name: true, department: true, ssEmail: true, position: true },
       orderBy: { name: "asc" }
     })
   ]);
+
+  // RSVP and plus ones from the party's guest list (read only; the sheet sync runs on the Guests tab).
+  const guestBy = new Map<string, { rsvp: StorePersonView["rsvp"]; guests: string[] }>();
+  if (store.eventId) {
+    try {
+      const list = await getGuestList(store.eventId);
+      for (const r of list.rows) {
+        const guests = r.plusOne && r.guestName ? r.guestName.split(/;\s*/).map((g) => g.trim()).filter(Boolean) : r.plusOne ? ["Guest"] : [];
+        guestBy.set(r.newHireId, { rsvp: r.status, guests });
+      }
+    } catch {
+      // Not a company event (no guest list): everyone shows as no answer.
+    }
+  }
 
   // People with an account who are no longer current still belong on the sheet.
   const rosterIds = new Set(roster.map((r) => r.id));
@@ -248,13 +297,14 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
   const former = formerIds.length
     ? await prisma.newHire.findMany({
         where: { id: { in: formerIds } },
-        select: { id: true, name: true, department: true, ssEmail: true }
+        select: { id: true, name: true, department: true, ssEmail: true, position: true }
       })
     : [];
 
   const itemById = new Map(items.map((i) => [i.id, i]));
   const sold = new Map<string, number>();
   const held = new Map<string, number>();
+  const ordered = new Map<string, number>();
   const salesByAccount = new Map<string, number>();
   const preByAccount = new Map<string, number>();
   for (const order of orders) {
@@ -263,18 +313,34 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
     target.set(order.accountId, (target.get(order.accountId) ?? 0) + order.totalCents);
     for (const line of order.lines) {
       const bucket = order.kind === "PREORDER" && order.status === "PENDING" ? held : sold;
-      bucket.set(line.itemId, (bucket.get(line.itemId) ?? 0) + line.quantity);
+      bucket.set(line.itemId, (bucket.get(line.itemId) ?? 0) + line.quantity - line.toOrder);
+      if (line.toOrder) ordered.set(line.itemId, (ordered.get(line.itemId) ?? 0) + line.toOrder);
     }
   }
 
   const itemViews: StoreItemView[] = items.map((i) => {
     const s = sold.get(i.id) ?? 0;
     const h = held.get(i.id) ?? 0;
-    return { id: i.id, name: i.name, priceCents: i.priceCents, startingQty: i.startingQty, sold: s, held: h, onHand: i.startingQty - s - h, active: i.active };
+    const onHand = i.startingQty - s - h;
+    return {
+      id: i.id,
+      name: i.name,
+      priceCents: i.priceCents,
+      tracked: i.tracked,
+      inStock: i.inStock,
+      startingQty: i.startingQty,
+      sold: s,
+      held: h,
+      toOrder: ordered.get(i.id) ?? 0,
+      onHand,
+      haveIt: i.tracked ? onHand > 0 : i.inStock,
+      imageUrl: i.imageKey ? `/api/events/store/items/${i.id}/image?v=${i.updatedAt.getTime()}` : null,
+      active: i.active
+    };
   });
 
   const accountByHire = new Map(accounts.map((a) => [a.newHireId, a]));
-  const toPerson = (p: { id: string; name: string; department: string | null; ssEmail: string | null }, current: boolean): StorePersonView => {
+  const toPerson = (p: { id: string; name: string; department: string | null; ssEmail: string | null; position: string | null }, current: boolean): StorePersonView => {
     const account = accountByHire.get(p.id) ?? null;
     const startingCents = account?.startingCents ?? store.startingCreditCents;
     const saleCents = account ? salesByAccount.get(account.id) ?? 0 : 0;
@@ -296,7 +362,11 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
       preorderCents,
       balanceCents,
       checkedInAt: account?.checkedInAt?.toISOString() ?? null,
+      doneAt: account?.doneAt?.toISOString() ?? null,
       linkToken: account?.linkToken ?? null,
+      role: p.position ?? p.department,
+      rsvp: guestBy.get(p.id)?.rsvp ?? "NO_RESPONSE",
+      guests: guestBy.get(p.id)?.guests ?? [],
       status
     };
   };
@@ -313,7 +383,8 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
     createdBy: o.createdBy,
     createdAt: o.createdAt.toISOString(),
     fulfilledAt: o.fulfilledAt?.toISOString() ?? null,
-    lines: o.lines.map((l) => ({ itemName: itemById.get(l.itemId)?.name ?? "?", quantity: l.quantity, unitCents: l.unitCents }))
+    lines: o.lines.map((l) => ({ itemId: l.itemId, itemName: itemById.get(l.itemId)?.name ?? "?", quantity: l.quantity, toOrder: l.toOrder, unitCents: l.unitCents })),
+    toOrderCount: o.lines.reduce((sum, l) => sum + l.toOrder, 0)
   }));
 
   const current = people.filter((p) => p.current || p.accountId);
@@ -363,7 +434,16 @@ export async function getLinkView(token: string) {
     firstName: account.newHire.name.split(/\s+/)[0] ?? account.newHire.name,
     balanceCents: me?.balanceCents ?? 0,
     startingCents: account.startingCents,
-    items: summary.items.filter((i) => i.active).map((i) => ({ id: i.id, name: i.name, priceCents: i.priceCents, onHand: i.onHand })),
+    // Nothing is "sold out" any more: what is not in the box is ordered for them.
+    items: summary.items
+      .filter((i) => i.active)
+      .map((i) => ({
+        id: i.id,
+        name: i.name,
+        priceCents: i.priceCents,
+        haveIt: i.haveIt,
+        imageUrl: i.imageUrl ? `${i.imageUrl}&t=${encodeURIComponent(token)}` : null
+      })),
     orders: summary.orders
       .filter((o) => o.newHireId === account.newHireId)
       .map((o) => ({ id: o.id, kind: o.kind, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt, lines: o.lines }))

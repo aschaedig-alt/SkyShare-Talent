@@ -8,7 +8,11 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** POST — add an item to the store's inventory. */
+/**
+ * POST — add an item. How many we have is OPTIONAL (his rule, Nov 30 2026): a
+ * blank or null quantity makes an uncounted item, and inStock says whether we have
+ * it (default yes) or will order it.
+ */
 export async function POST(request: Request, ctx: Ctx) {
   return storeAdminRoute("add item", async () => {
     const { id } = await ctx.params;
@@ -17,11 +21,13 @@ export async function POST(request: Request, ctx: Ctx) {
     if (!name) throw new StoreError("Name the item.");
     const price = parseDollarsToCents(body.price);
     if (price === null || price < 0 || price > 1_000_000) throw new StoreError("Give it a price in dollars.");
-    const qty = typeof body.quantity === "number" ? Math.floor(body.quantity) : Number.parseInt(String(body.quantity ?? ""), 10);
-    if (!Number.isFinite(qty) || qty < 0 || qty > 100_000) throw new StoreError("Say how many you have.");
+    const blank = body.quantity === null || body.quantity === undefined || String(body.quantity).trim() === "";
+    const qty = blank ? 0 : typeof body.quantity === "number" ? Math.floor(body.quantity) : Number.parseInt(String(body.quantity), 10);
+    if (!blank && (!Number.isFinite(qty) || qty < 0 || qty > 100_000)) throw new StoreError("How many must be a whole number, or leave it blank.");
+    const inStock = typeof body.inStock === "boolean" ? body.inStock : true;
     const count = await prisma.partyStoreItem.count({ where: { storeId: id } });
     const item = await prisma.partyStoreItem.create({
-      data: { storeId: id, name, priceCents: price, startingQty: qty, sortOrder: count }
+      data: { storeId: id, name, priceCents: price, startingQty: qty, tracked: !blank, inStock, sortOrder: count }
     });
     return NextResponse.json({ ok: true, id: item.id });
   });

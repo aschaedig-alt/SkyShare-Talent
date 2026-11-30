@@ -33,15 +33,15 @@ export async function GET(request: Request, ctx: Ctx) {
           o.personName,
           o.kind === "SALE" ? "Sale" : "Pre-order",
           o.status,
-          o.lines.map((l) => `${l.quantity} x ${l.itemName}`).join("; "),
+          o.lines.map((l) => `${l.quantity} x ${l.itemName}${l.toOrder ? ` (${l.toOrder} to order)` : ""}`).join("; "),
           dollars(o.totalCents),
           o.createdBy
         ]);
       }
     } else if (kind === "inventory") {
-      rows = [["Item", "Price", "Starting count", "Sold", "Held for pre-orders", "On hand", "For sale"]];
+      rows = [["Item", "Price", "Starting count", "Sold", "Held for pre-orders", "To order", "On hand", "For sale"]];
       for (const i of summary.items) {
-        rows.push([i.name, dollars(i.priceCents), i.startingQty, i.sold, i.held, i.onHand, i.active ? "yes" : "no"]);
+        rows.push([i.name, dollars(i.priceCents), i.tracked ? i.startingQty : "not counted", i.sold, i.held, i.toOrder, i.tracked ? i.onHand : i.inStock ? "have it" : "order it", i.active ? "yes" : "no"]);
       }
     } else {
       rows = [["Employee", "Email", "Department", "Starting", "Spent at party", "Pre-ordered", "Ending balance", "Status", "Checked in", "Pre-order link"]];

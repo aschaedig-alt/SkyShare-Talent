@@ -2649,6 +2649,14 @@ model PartyStoreItem {
   name        String
   priceCents  Int
   startingQty Int      @default(0)
+  // How many we have is optional (his rule, Nov 30 2026): false = no count kept, and
+  // inStock says whether we have it (green dot) or will order it (amber). With a
+  // count, the dot follows the count and anything past it is ordered for them.
+  tracked     Boolean  @default(true)
+  inStock     Boolean  @default(true)
+  // The item's picture, cropped in the browser, stored through the file adapter.
+  imageKey    String?
+  imageType   String?
   // Retired rather than deleted once anything has sold, so the books still add up.
   active      Boolean  @default(true)
   sortOrder   Int      @default(0)
@@ -2673,6 +2681,9 @@ model PartyStoreAccount {
   startingCents Int
   checkedInAt   DateTime?
   checkedInBy   String?
+  // Their shopping is finished (charged, or "nothing to buy"): off the Holiday
+  // shop's list but still checked in. Cleared by "Shop again" and by undoing check-in.
+  doneAt        DateTime?
   // The personal pre-order link (/store/<token>). Kept readable, not hashed, on
   // purpose: HR needs to copy or re-send it at any time, and what it unlocks is
   // spending this person's own store credit on a pre-order HR still has to fill.
@@ -2721,6 +2732,9 @@ model PartyStoreOrderLine {
   orderId   String
   itemId    String
   quantity  Int
+  // How many of `quantity` were not in the box and HR must order for them. They
+  // are paid for now (credit is taken) but do not come out of on-hand stock.
+  toOrder   Int    @default(0)
   // The price at the moment of sale, so a later price change does not rewrite history.
   unitCents Int
 

@@ -300,6 +300,13 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // A party store item's picture, asked for by an employee's own no-login pre-order
+  // page (/store/<token>). Only a GET of exactly that path WITH ?t=; the route itself
+  // checks the token belongs to the item's store and rate-limits it (Nov 30 2026).
+  if (request.method === "GET" && /^\/api\/events\/store\/items\/[^/]+\/image$/.test(pathname) && request.nextUrl.searchParams.has("t")) {
+    return passThrough();
+  }
+
   if (!isProtectedPath(pathname) || !isAuthRequired()) {
     return passThrough();
   }

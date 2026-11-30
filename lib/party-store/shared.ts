@@ -30,10 +30,21 @@ export type StoreItemView = {
   id: string;
   name: string;
   priceCents: number;
+  /** False = no count kept (his rule: how many we have is optional). */
+  tracked: boolean;
+  /** For an uncounted item: we have it (green) or we will order it (amber). */
+  inStock: boolean;
   startingQty: number;
+  /** Out of the box: sold at the party or filled. */
   sold: number;
+  /** Out of the box but held for an open pre-order. */
   held: number;
+  /** Paid for but not in the box: HR orders these. */
+  toOrder: number;
   onHand: number;
+  /** Green dot: a count above 0, or uncounted and marked in stock. */
+  haveIt: boolean;
+  imageUrl: string | null;
   active: boolean;
 };
 
@@ -52,7 +63,15 @@ export type StorePersonView = {
   preorderCents: number;
   balanceCents: number;
   checkedInAt: string | null;
+  /** Their shopping is finished: off the Holiday shop list, still checked in. */
+  doneAt: string | null;
   linkToken: string | null;
+  /** Job title, for the check-in desk. */
+  role: string | null;
+  /** From the party guest list (RSVP sheet), when the store belongs to an event. */
+  rsvp: "CONFIRMED" | "DECLINED" | "NO_RESPONSE";
+  /** Their plus ones as written ("Kristen Beckman - Wife"), RSVP first then any added at the door. */
+  guests: string[];
   status: CreditStatus;
 };
 
@@ -66,7 +85,9 @@ export type StoreOrderView = {
   createdBy: string | null;
   createdAt: string;
   fulfilledAt: string | null;
-  lines: { itemName: string; quantity: number; unitCents: number }[];
+  lines: { itemId: string; itemName: string; quantity: number; toOrder: number; unitCents: number }[];
+  /** How many units on this order HR still has to order. */
+  toOrderCount: number;
 };
 
 export type StoreSummary = {

@@ -15,6 +15,9 @@ const BUTTON =
 const STEP =
   "flex h-10 w-10 items-center justify-center rounded border border-brand-lea/20 text-brand-lea transition hover:shadow-glow disabled:opacity-30 dark:border-white/15 dark:text-slate-100";
 
+/** The server takes up to 50 of one item per order. */
+const MAX_EACH = 50;
+
 const STATUS_LABEL: Record<string, string> = {
   COMPLETE: "Bought at the party",
   PENDING: "Pre-ordered · HR will get it to you",
@@ -38,10 +41,11 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
     if (res.ok) setView((await res.json()) as LinkView);
   }
 
-  function bump(id: string, delta: number, onHand: number) {
+  // No stock cap: what is not in the box is ordered for them (his rule, Nov 30 2026).
+  function bump(id: string, delta: number) {
     setError(null);
     setCart((cur) => {
-      const next = Math.max(0, Math.min(onHand, (cur[id] ?? 0) + delta));
+      const next = Math.max(0, Math.min(MAX_EACH, (cur[id] ?? 0) + delta));
       return { ...cur, [id]: next };
     });
   }
@@ -83,7 +87,7 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
 
   return (
     <main className="mx-auto w-full max-w-md px-4 py-6">
-      <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-gold">{view.storeName}</p>
+      <p className="text-xs font-semibold text-brand-gold">{view.storeName}</p>
       <h1 className="mt-1 text-2xl font-semibold text-brand-lea dark:text-slate-100">Hi {view.firstName}</h1>
 
       <div className="mt-4 rounded bg-brand-lea p-4 text-white">
@@ -105,28 +109,35 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
             <ul className="mt-2 space-y-2">
               {view.items.map((item) => {
                 const qty = cart[item.id] ?? 0;
-                const soldOut = item.onHand <= 0;
                 return (
                   <li
                     key={item.id}
                     className="flex items-center justify-between gap-3 rounded border border-brand-lea/15 bg-white p-3 dark:border-white/10 dark:bg-brand-panel"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-brand-lea dark:text-slate-100">{item.name}</p>
-                      <p className="text-xs text-brand-grey dark:text-slate-400">
-                        {formatCents(item.priceCents)} · {soldOut ? "sold out" : `${item.onHand} available`}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      {item.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- a stored, token-checked picture
+                        <img src={item.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded border border-brand-lea/10 bg-white object-contain dark:border-white/10" />
+                      ) : null}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-brand-lea dark:text-slate-100">{item.name}</p>
+                        <p className="flex items-center gap-1.5 text-xs text-brand-grey dark:text-slate-400">
+                          {formatCents(item.priceCents)}
+                          <span aria-hidden className={`inline-block h-2 w-2 rounded-full ${item.haveIt ? "bg-emerald-500" : "bg-amber-500"}`} />
+                          {item.haveIt ? "In stock" : "We'll order it for you"}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <button className={STEP} aria-label={`One fewer ${item.name}`} disabled={qty === 0} onClick={() => bump(item.id, -1, item.onHand)}>
+                      <button className={STEP} aria-label={`One fewer ${item.name}`} disabled={qty === 0} onClick={() => bump(item.id, -1)}>
                         <Minus className="h-4 w-4" />
                       </button>
                       <span className="w-6 text-center font-semibold tabular-nums text-brand-lea dark:text-slate-100">{qty}</span>
                       <button
                         className={STEP}
                         aria-label={`One more ${item.name}`}
-                        disabled={soldOut || qty >= item.onHand}
-                        onClick={() => bump(item.id, 1, item.onHand)}
+                        disabled={qty >= MAX_EACH}
+                        onClick={() => bump(item.id, 1)}
                       >
                         <Plus className="h-4 w-4" />
                       </button>

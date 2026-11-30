@@ -57,6 +57,15 @@ export const R = {
   tileValue: "mt-1 text-xl font-semibold text-brand-lea dark:text-slate-100",
   tileSub: "text-[11px] text-brand-grey dark:text-slate-400",
 
+  /**
+   * Sentence-case labels, for screens employees see (the party store, Nov 30 2026 -
+   * his rule there: no all-caps words). Same jobs as tileLabel / sectionLabel /
+   * eyebrow / thead above, without the uppercase and letter-spacing. Reports keep theirs.
+   */
+  labelPlain: "text-xs text-brand-grey dark:text-slate-400",
+  eyebrowPlain: "text-xs font-semibold text-brand-gold",
+  theadPlain: "bg-brand-cloudDancer/60 text-xs text-brand-grey dark:bg-white/5 dark:text-slate-400",
+
   /** A boxed sentence (Fleet's "former pilots in this view" line). */
   note: "mt-3 rounded border border-brand-lea/10 bg-brand-cloudDancer/45 px-3 py-2 text-sm text-brand-grey dark:border-white/10 dark:bg-white/5 dark:text-slate-400",
   strong: "font-semibold text-brand-lea dark:text-slate-200",
