@@ -1417,6 +1417,11 @@ dialog in the app in a browser (the dev build broke mid-test), linking the sheet
 an upload, a reminder send, saving a scan, and the phone and dark-mode layout of the
 Guests tab and the scan dialog.
 
+**Update Nov 30:** the RSVP sheet is now linked, with his approval: 67 replies, all
+matched, 63 attending, 4 not, head count 111; read back from the database, not on
+the page. Still not checked: the Guests tab in a browser, a reminder send, saving a
+scan, and the phone and dark-mode layout. Only he closes this item.
+
 **How to check it, about ten minutes:** Aimee opens People > Company Events > 2026
 Christmas Holiday Party > Guests on the live site, links the RSVP sheet and reads the
 preview before confirming. Then she sends a reminder to herself only. In Supplies she
