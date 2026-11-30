@@ -1611,21 +1611,26 @@ shows Events, Imports, Reports, People, Fleet and Handbook, and nothing else.
 
 ---
 
-### 99. The Email invite button has not opened Gmail from a real account
+### 99. The Email invite button has not sent anything yet, not even a test
 
 **Status:** OPEN
-**Added:** 2026-11-30
+**Added:** 2026-11-30 (reworded the same day, when it moved from a Gmail link to Front)
 
-Email invite opens a ready-written Gmail message to the invitee, cc hro@, in the clicker's
-own Google account (Front cannot send as a personal address). Checked by the session: the
-link and its text for all three invites. NOT checked: Gmail opening it on the live site.
-Local dev has no signed-in address, so the "from" account could not be chosen there.
+Email invite sends HR's Front template "SkyShare Journey Access" through Front, from hr@
+(or recruiting@ / hrotasks@, picked per send), cc hro@. "Hi First Name," becomes their
+first name and the sign-in link carries their address. "Send a test to me" goes only to
+whoever is signed in, with no cc. Checked by the session: the email built from the live
+template for Morgan (greeting, link, no "First Name" left), and the dialog rendering it
+on local. NOT checked: any send. Local dev has no signed-in address to test to, and a
+real send there would only reach the test inbox.
 
-**How to check it:** on the live site, press Email invite on any pending invite.
+**How to check it:** on the live site, press Email invite on any pending invite, then
+Send a test to me.
 
-**What would count as a pass:** Gmail opens a new message from aschaedig@ to them, cc
-hro@skyshare.com, with the sign-in link in the body. Closing it without sending is fine.
-The row then says "invite email opened in Gmail".
+**What would count as a pass:** the test arrives in your inbox from hr@skyshare.com, with
+"[TEST]" in the subject, their first name in the greeting, and a sign-in link that opens
+with their address filled in. Also: does hro@skyshare.com actually deliver? It is only
+used on the real send, so check it the first time one goes out.
 
 ---
 

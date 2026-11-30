@@ -130,8 +130,6 @@ export default async function UsersPage() {
           blockedEmails={blockedEmails}
           pendingInvites={pendingInvites}
           roleStartingPoints={roleStartingPoints}
-          currentUserEmail={session?.user?.email ?? null}
-          currentUserName={session?.user?.name ?? null}
         />
       </div>
     );

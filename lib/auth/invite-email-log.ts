@@ -1,31 +1,34 @@
 import { prisma } from "@/lib/prisma";
 
-// When each pending invite last had its "Email invite" Gmail window opened, and by
-// whom. Labelled "opened in Gmail", never "emailed": the app hands the message to
-// Gmail and cannot see whether Send was pressed. One small JSON map in a
-// WorkspaceSetting rather than a column, so no schema change on the shared live
-// database for a label. Entries for claimed or cancelled invites are harmless and
-// simply never shown.
+// When each pending invite was last sent the "SkyShare Journey Access" email, and
+// by whom, for the label on its row. One small JSON map in a WorkspaceSetting
+// rather than a column, so no schema change on the shared live database for a
+// label. Entries for claimed or cancelled invites are harmless and never shown.
+//
+// Test sends are NOT recorded: a test goes to the admin, not the person.
+//
+// Entries written before Nov 30 2026's switch to Front have no `via`; they were
+// the earlier Gmail button, which could only record that Gmail was OPENED.
 
 const SCOPE = "team";
 const KEY = "invite-email-opened";
 
-export type InviteEmailOpened = { at: string; by: string | null };
+export type InviteEmailRecord = { at: string; by: string | null; via?: "front" | "gmail"; from?: string };
 
-export async function readInviteEmailLog(): Promise<Record<string, InviteEmailOpened>> {
+export async function readInviteEmailLog(): Promise<Record<string, InviteEmailRecord>> {
   const row = await prisma.workspaceSetting.findFirst({ where: { scope: SCOPE, key: KEY }, select: { valueJson: true } });
   if (!row?.valueJson) return {};
   try {
     const parsed = JSON.parse(row.valueJson) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, InviteEmailOpened>) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, InviteEmailRecord>) : {};
   } catch {
     return {};
   }
 }
 
-export async function recordInviteEmailOpened(inviteId: string, by: string | null): Promise<InviteEmailOpened> {
+export async function recordInviteEmailSent(inviteId: string, by: string | null, from: string): Promise<InviteEmailRecord> {
   const log = await readInviteEmailLog();
-  const entry = { at: new Date().toISOString(), by };
+  const entry: InviteEmailRecord = { at: new Date().toISOString(), by, via: "front", from };
   log[inviteId] = entry;
   await prisma.workspaceSetting.upsert({
     where: { scope_key: { scope: SCOPE, key: KEY } },

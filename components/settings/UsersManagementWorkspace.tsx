@@ -9,7 +9,7 @@ import { SCOPING_DEPARTMENTS } from "@/lib/auth/scoping-options";
 import type { UserModuleOverrides } from "@/lib/auth/user-module-access";
 import { requestViewAs } from "@/components/layout/ViewAsBanner";
 import { INVITE_VIEW_AS_PREFIX } from "@/lib/auth/view-as-token";
-import { INVITE_EMAIL_CC, buildInviteEmail, gmailComposeUrl } from "@/lib/auth/invite-email";
+import { InviteEmailDialog, type InviteEmailSent } from "@/components/settings/InviteEmailDialog";
 
 /** Mirrors lib/auth/roles.isHrTeam default, for the label only. Not a gate. */
 function isAdminOrRecruiterRole(role: string): boolean {
@@ -47,8 +47,9 @@ interface PendingInvite {
   moduleOverrides: UserModuleOverrides | null;
   candidates: AllowedCandidate[];
   createdAt: string;
-  /** When the "Email invite" Gmail window was last opened for them. Not proof it was sent. */
-  emailOpened: { at: string; by: string | null } | null;
+  /** When the Journey Access email last went to them (via "front"), or, before Nov 30 2026's
+   *  switch to Front, when the old Gmail button was opened (no via). */
+  emailOpened: InviteEmailSent | null;
 }
 
 // Only these two roles are actually narrowed. resolveViewerScope short-circuits
@@ -62,8 +63,6 @@ interface UsersManagementWorkspaceProps {
   blockedEmails?: string[];
   pendingInvites?: PendingInvite[];
   roleStartingPoints: Record<string, UserModuleOverrides>;
-  currentUserEmail?: string | null;
-  currentUserName?: string | null;
 }
 
 export function UsersManagementWorkspace({
@@ -71,9 +70,7 @@ export function UsersManagementWorkspace({
   currentUserId = null,
   blockedEmails = [],
   pendingInvites = [],
-  roleStartingPoints,
-  currentUserEmail = null,
-  currentUserName = null
+  roleStartingPoints
 }: UsersManagementWorkspaceProps) {
   const router = useRouter();
   const [users, setUsers] = useState(initialUsers);
@@ -180,37 +177,9 @@ export function UsersManagementWorkspace({
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
   const inviteLink = (email: string) => `${window.location.origin}/login?email=${encodeURIComponent(email)}`;
 
-  // The origin is only known in the browser; until it is, the Email link has no href.
-  const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  // "Email invite": which invite the Front send dialog is open for (InviteEmailDialog).
+  const [emailingInvite, setEmailingInvite] = useState<PendingInvite | null>(null);
 
-  const inviteComposeUrl = (invite: PendingInvite) => {
-    const { subject, body } = buildInviteEmail({
-      name: invite.name,
-      email: invite.email,
-      moduleOverrides: invite.moduleOverrides,
-      signInUrl: `${origin}/login?email=${encodeURIComponent(invite.email)}`,
-      senderFirstName: currentUserName?.trim().split(/s+/)[0] ?? null
-    });
-    return gmailComposeUrl({ from: currentUserEmail, to: invite.email, cc: INVITE_EMAIL_CC, subject, body });
-  };
-
-  // Remember that the Gmail window was opened, for the label on the row. Best effort:
-  // the email itself does not depend on it, so a failure here is not shown.
-  const markInviteEmailed = async (id: string) => {
-    try {
-      const res = await fetch("/api/admin/invites/emailed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id })
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as { at: string; by: string | null };
-      setInvites((current) => current.map((i) => (i.id === id ? { ...i, emailOpened: { at: data.at, by: data.by } } : i)));
-    } catch {
-      // ignore - see above
-    }
-  };
   const copyInviteLink = async (invite: PendingInvite) => {
     try {
       await navigator.clipboard.writeText(inviteLink(invite.email));
@@ -587,7 +556,7 @@ export function UsersManagementWorkspace({
                       : " · all candidates"}
                     {invite.moduleOverrides ? " · custom area access" : ""}
                     {invite.emailOpened
-                      ? ` · invite email opened in Gmail ${new Date(invite.emailOpened.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${invite.emailOpened.by ? ` by ${invite.emailOpened.by}` : ""}`
+                      ? ` · ${invite.emailOpened.via === "front" ? `emailed${invite.emailOpened.from ? ` from ${invite.emailOpened.from}` : ""}` : "invite email opened in Gmail"} ${new Date(invite.emailOpened.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${invite.emailOpened.by ? ` by ${invite.emailOpened.by}` : ""}`
                       : " · not emailed from here yet"}
                   </p>
                   {invite.candidates.length > 0 && (
@@ -605,22 +574,18 @@ export function UsersManagementWorkspace({
                 >
                   {viewAsPending === invite.id ? "Opening…" : "View as"}
                 </button>
-                {/* A real link (new tab), per the navigation rule: it opens Gmail, written
-                    and ready, in the clicker's own account. See lib/auth/invite-email.ts. */}
-                <a
-                  href={origin ? inviteComposeUrl(invite) : undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => void markInviteEmailed(invite.id)}
-                  title={`Opens a Gmail message from ${currentUserEmail ?? "your account"} to ${invite.email}, cc ${INVITE_EMAIL_CC}. Edit it, then press Send.`}
+                <button
+                  type="button"
+                  onClick={() => setEmailingInvite(invite)}
+                  title="Sends the Front template SkyShare Journey Access. You can send yourself a test first."
                   className={`rounded border px-3 py-1 text-xs font-semibold transition ${
-                    invite.emailOpened
+                    invite.emailOpened?.via === "front"
                       ? "border-brand-lea/20 text-brand-lea hover:bg-brand-gold/10 dark:border-white/10 dark:text-slate-100"
                       : "border-brand-gold bg-brand-gold text-brand-black hover:shadow-[0_0_0_3px_rgba(234,170,0,0.35)]"
                   }`}
                 >
-                  {invite.emailOpened ? "Email again" : "Email invite"}
-                </a>
+                  {invite.emailOpened?.via === "front" ? "Email again" : "Email invite"}
+                </button>
                 <button
                   onClick={() => copyInviteLink(invite)}
                   className="rounded border border-brand-lea/20 px-3 py-1 text-xs font-semibold text-brand-lea transition hover:bg-brand-gold/10 dark:border-white/10 dark:text-slate-100"
@@ -702,6 +667,16 @@ export function UsersManagementWorkspace({
           roleStartingPoints={roleStartingPoints}
           onClose={() => setInviting(false)}
           onSaved={afterAccessSaved}
+        />
+      )}
+
+      {emailingInvite && (
+        <InviteEmailDialog
+          invite={emailingInvite}
+          onClose={() => setEmailingInvite(null)}
+          onSent={(record) =>
+            setInvites((current) => current.map((i) => (i.id === emailingInvite.id ? { ...i, emailOpened: record } : i)))
+          }
         />
       )}
 
