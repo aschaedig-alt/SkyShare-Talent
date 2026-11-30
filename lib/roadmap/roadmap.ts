@@ -306,6 +306,7 @@ Department- and tag-based scoping for hiring managers, on top of the existing ro
 - RECORDED, his call Nov 30 2026: invite emails go from Aimee's own address (aschaedig@skyshare.com) with hro@ cc'd. SUPERSEDED the same day: Front cannot send as aschaedig@ (the token sees only hr@, recruiting@, hrotasks@, pilotapp@), so the access email goes from a shared inbox picked per send, hr@ by default, still cc hro@.
 - RECORDED, Nov 30 2026: the access email is the Front template named SkyShare Journey Access, written by HR; the app finds it by that exact name, so renaming it in Front breaks the button.
 - RECORDED, his ask Nov 30 2026: he wanted to be able to send himself a test before any invitee gets it.
+- [ ] Add the internal pages missing from middleware.ts's protected list — /offers, /account, /archive, /travel and /fleet (crew, maintenance, positions). Found by the commit agent Nov 30 after the a44e22c deploy: signed out, each answers 200 and its own page check sends you to /login with no data shown (only a loading placeholder), so nothing leaks today, but they have one layer of protection where the rest have two. /book, /login, /r, /rate, /signoff, /store, /welcome and /christmas are left off on purpose or need checking before adding, as they serve people without a login. Not a regression: /offers was off the list before Nov 30 too.
 
 ## Document Intelligence
 Making candidate documents searchable and structured.
