@@ -75,6 +75,8 @@ export type GuestListView = {
   /** True when an undo of the last sync or import is available. */
   canUndo: boolean;
   undoNote: string | null;
+  /** Taken off this party's list by hand, with why. */
+  removed: { newHireId: string; name: string; reason: string; at: string; by: string | null }[];
 };
 
 /** One response in a normalized shape, from the sheet, a CSV/XLS file or a PDF. */

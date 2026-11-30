@@ -8,6 +8,8 @@ import {
   previewResponses,
   previewSheet,
   sendReminder,
+  removeGuest,
+  restoreGuest,
   setGuest,
   syncSheet,
   undoLast,
@@ -28,6 +30,8 @@ import type { GuestStatus, ResponseRow } from "@/lib/events/guest-list-shared";
 //   POST { action: "match", email, newHireId }       an address the sheet could not match
 //   POST { action: "previewRows" | "applyRows", rows, fileName }   rows from ./upload
 //   POST { action: "remind", newHireIds, subject, body }   one email, everyone in BCC
+//   POST { action: "remove", newHireId, reason }      take someone off this party's list
+//   POST { action: "restore", newHireId }             put them back
 
 export const maxDuration = 300;
 
@@ -125,6 +129,12 @@ export async function POST(request: Request, ctx: Ctx) {
         const result = await sendReminder({ eventId: id, newHireIds: ids, subject: str(body.subject), bodyHtml: str(body.body), actor });
         return NextResponse.json({ ok: true, ...result, list: await getGuestList(id) });
       }
+      case "remove":
+        await removeGuest(id, str(body.newHireId), str(body.reason), actor);
+        return NextResponse.json({ ok: true, list: await getGuestList(id) });
+      case "restore":
+        await restoreGuest(id, str(body.newHireId));
+        return NextResponse.json({ ok: true, list: await getGuestList(id) });
       default:
         return fail(new Error("Unknown action."));
     }

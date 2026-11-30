@@ -565,6 +565,20 @@ export function EventGuestList({
                         />
                       </label>
                     ) : null}
+                    {canWrite ? (
+                      <div className="flex flex-wrap items-center gap-2 border-b border-brand-lea/10 pb-1.5 dark:border-white/10">
+                        <button
+                          type="button"
+                          className="text-[11px] font-semibold text-brand-grey hover:text-brand-lea hover:underline dark:text-slate-400 dark:hover:text-slate-100"
+                          onClick={() => {
+                            const reason = window.prompt(`Take ${r.name} off this party's guest list? Say why (for example, Leaves Dec 4). They stay an employee everywhere else.`);
+                            if (reason && reason.trim()) void post("remove", { newHireId: r.newHireId, reason }, `remove:${r.newHireId}`);
+                          }}
+                        >
+                          Take off this party&apos;s list
+                        </button>
+                      </div>
+                    ) : null}
                     {r.answers.map((a) => (
                       <div key={a.q}>
                         <p className="font-semibold text-brand-lea dark:text-slate-100">{a.q}</p>
@@ -578,6 +592,25 @@ export function EventGuestList({
           })}
           {shown.length === 0 ? <li className={clsx(MUTED, "py-4 text-center")}>Nobody matches.</li> : null}
         </ul>
+        {list.removed?.length ? (
+          <div className="mt-3 rounded border border-brand-lea/10 p-2.5 dark:border-white/10">
+            <p className="text-xs font-semibold text-brand-lea dark:text-slate-100">Taken off this party&apos;s list ({list.removed.length})</p>
+            <ul className="mt-1 space-y-1">
+              {list.removed.map((g) => (
+                <li key={g.newHireId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-brand-lea dark:text-slate-100">
+                    {g.name} <span className={MUTED}>· {g.reason}</span>
+                  </span>
+                  {canWrite ? (
+                    <button type="button" className="text-[11px] font-semibold text-brand-eden hover:underline dark:text-brand-sweet" onClick={() => void post("restore", { newHireId: g.newHireId }, `restore:${g.newHireId}`)}>
+                      Put back
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {list.reminders.length ? (
           <p className={clsx(MUTED, "mt-3")}>
             Reminders sent:{" "}

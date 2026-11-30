@@ -84,9 +84,19 @@ type Store = {
   unmatched: UnmatchedResponse[];
   reminders: GuestReminder[];
   undo: { note: string; at: string; entries: UndoEntry[] } | null;
+  /**
+   * Employees taken off THIS party's guest list by hand (his call, Nov 30 2026: Devon
+   * and Ren Carter leave Dec 4 and 5, a week before the party). They stay current
+   * employees everywhere else - the app can only record a last day by terminating
+   * someone on the spot, which would end their roles early - so the party keeps its
+   * own list. They get no reminder and no store credit. "Put back" undoes it.
+   */
+  removed: Record<string, RemovedGuest>;
 };
 
-const empty = (): Store => ({ sheet: null, people: {}, aliases: {}, unmatched: [], reminders: [], undo: null });
+type RemovedGuest = { name: string; reason: string; at: string; by: string | null };
+
+const empty = (): Store => ({ sheet: null, people: {}, aliases: {}, unmatched: [], reminders: [], undo: null, removed: {} });
 
 async function readStore(eventId: string): Promise<Store> {
   const row = await prisma.workspaceSetting.findUnique({ where: { scope_key: { scope: SCOPE, key: keyFor(eventId) } }, select: { valueJson: true } });
@@ -141,11 +151,12 @@ const statusOf = (s: string | undefined | null): GuestStatus => (s === "CONFIRME
 
 export async function getGuestList(eventId: string): Promise<GuestListView> {
   await assertInternalEvent(eventId);
-  const [ppl, attendees, store] = await Promise.all([
+  const [everyone, attendees, store] = await Promise.all([
     people(),
     prisma.eventAttendee.findMany({ where: { eventId }, select: { newHireId: true, status: true } }),
     readStore(eventId)
   ]);
+  const ppl = everyone.filter((p) => !store.removed[p.id]);
   const statusBy = new Map(attendees.map((a) => [a.newHireId, a.status]));
   const rows: GuestRow[] = ppl.map((p) => {
     const info = store.people[p.id];
@@ -173,8 +184,34 @@ export async function getGuestList(eventId: string): Promise<GuestListView> {
     reminders: store.reminders,
     sheetsConfigured: isSheetsConfigured(),
     canUndo: Boolean(store.undo?.entries.length),
-    undoNote: store.undo?.note ?? null
+    undoNote: store.undo?.note ?? null,
+    removed: Object.entries(store.removed).map(([newHireId, r]) => ({ newHireId, ...r }))
   };
+}
+
+/** Take someone off this party's guest list (they stay an employee everywhere else). */
+export async function removeGuest(eventId: string, newHireId: string, reason: string, actor: string | null): Promise<void> {
+  await assertInternalEvent(eventId);
+  const person = (await people()).find((p) => p.id === newHireId);
+  if (!person) throw new Error("That person is not on the guest list.");
+  const why = reason.replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!why) throw new Error("Say why, like Leaves Dec 4.");
+  const store = await readStore(eventId);
+  store.removed[newHireId] = { name: person.name, reason: why, at: new Date().toISOString(), by: actor };
+  await writeStore(eventId, store);
+}
+
+/** Put someone back on this party's guest list. */
+export async function restoreGuest(eventId: string, newHireId: string): Promise<void> {
+  await assertInternalEvent(eventId);
+  const store = await readStore(eventId);
+  delete store.removed[newHireId];
+  await writeStore(eventId, store);
+}
+
+/** Who is off this party's list by hand - the party store leaves them out too. */
+export async function removedGuestIds(eventId: string): Promise<Set<string>> {
+  return new Set(Object.keys((await readStore(eventId)).removed));
 }
 
 // ---------------------------------------------------------------------------
@@ -542,7 +579,8 @@ export async function sendReminder(input: {
   actor: string | null;
 }): Promise<{ sent: number; skipped: string[]; mode: string }> {
   await assertInternalEvent(input.eventId);
-  const ppl = await people();
+  const off = await removedGuestIds(input.eventId);
+  const ppl = (await people()).filter((p) => !off.has(p.id));
   const byId = new Map(ppl.map((p) => [p.id, p]));
   const bcc: string[] = [];
   const skipped: string[] = [];

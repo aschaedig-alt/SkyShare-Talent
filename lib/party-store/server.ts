@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { CURRENT_EMPLOYEE_WHERE } from "@/lib/data/current-employee";
 import { cardLinkOrigin } from "@/lib/new-hire-contacts/hire-card-link";
-import { getGuestList, setGuest } from "@/lib/events/guest-list";
+import { getGuestList, removedGuestIds, setGuest } from "@/lib/events/guest-list";
 import type { CreditStatus, StoreItemView, StoreOrderView, StorePersonView, StoreSummary } from "@/lib/party-store/shared";
 
 // ---------------------------------------------------------------------------
@@ -317,6 +317,14 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
     } catch {
       // Not a company event (no guest list): everyone shows as no answer.
     }
+  }
+
+  // Taken off the party's guest list by hand (e.g. leaving before the party): no
+  // store credit either. Anyone who already has store history stays, as former.
+  if (store.eventId) {
+    const off = await removedGuestIds(store.eventId).catch(() => new Set<string>());
+    const hasAccount = new Set(accounts.map((a) => a.newHireId));
+    for (let i = roster.length - 1; i >= 0; i--) if (off.has(roster[i].id) && !hasAccount.has(roster[i].id)) roster.splice(i, 1);
   }
 
   // People with an account who are no longer current still belong on the sheet.
