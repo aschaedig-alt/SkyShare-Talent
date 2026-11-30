@@ -32,13 +32,16 @@ export function ViewAsBanner({
   viewingEmail,
   viewingRole,
   realEmail,
-  expiresAt
+  expiresAt,
+  notSignedInYet = false
 }: {
   viewingName: string | null;
   viewingEmail: string | null;
   viewingRole: string;
   realEmail: string | null;
   expiresAt: number;
+  /** Viewing as an invite nobody has claimed yet: the access shown is what their invite will apply. */
+  notSignedInYet?: boolean;
 }) {
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,8 +71,12 @@ export function ViewAsBanner({
         <span className="font-semibold">Viewing as {viewingName ?? viewingEmail ?? "this user"}</span>
         {viewingName && viewingEmail ? <span className="text-brand-sweet"> · {viewingEmail}</span> : null}
         <span className="text-brand-sweet"> · {viewingRole}</span>
+        {notSignedInYet ? <span className="font-semibold"> · hasn&apos;t signed in yet</span> : null}
         <span className="block text-xs text-brand-sweet">
-          Read-only: you see what they see, and nothing can be saved. Ends on its own at {endsAt}
+          {notSignedInYet
+            ? "Read-only: this is the access saved on their invite, which applies the first time they sign in."
+            : "Read-only: you see what they see, and nothing can be saved."}{" "}
+          Ends on its own at {endsAt}
           {realEmail ? ` · signed in as ${realEmail}` : ""}
         </span>
         {error ? <span className="block text-xs text-brand-gold">{error}</span> : null}

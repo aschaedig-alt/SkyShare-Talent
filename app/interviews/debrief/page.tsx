@@ -7,8 +7,7 @@ import { DebriefQueue } from "@/components/interviews/DebriefQueue";
 /**
  * Interviews that happened on your own calendar and still have no write-up.
  *
- * Rides on the "calendar" module's access (it is a view of calendar interviews),
- * the same way /offers rides on "candidates" — see lib/navigation/modules.ts.
+ * Rides on the "calendar" module's access (it is a view of calendar interviews).
  */
 export const dynamic = "force-dynamic";
 

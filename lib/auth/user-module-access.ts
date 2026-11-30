@@ -7,8 +7,8 @@ import {
   type ModuleAccessRule,
   type ModuleId
 } from "@/lib/navigation/modules";
-import type { RoleName } from "@/lib/auth/roles";
-import { TOGGLEABLE_MODULES } from "@/lib/auth/scoping-options";
+import { hasPermission, type Permission, type RoleName } from "@/lib/auth/roles";
+import { EDITABLE_MODULES, EDIT_GRANT_PERMISSIONS, TOGGLEABLE_MODULES } from "@/lib/auth/scoping-options";
 
 // PER-USER module visibility, layered on top of the workspace Module Visibility
 // policy in Settings.
@@ -74,6 +74,13 @@ export function parseUserModuleOverrides(json: string | null | undefined): UserM
       // same invariant normalizeRule keeps for the workspace policy.
       showInSidebar: rule.accessLevel === "HIDDEN" ? false : rule.showInSidebar !== false
     };
+  }
+
+  // Saved before Offers was split out of Candidates (Nov 30 2026): the person was
+  // seeing offers exactly as they saw candidates, so keep it that way rather than
+  // letting the missing key read as "off" and silently taking offers away.
+  if (!overrides.offers && overrides.candidates) {
+    overrides.offers = { ...overrides.candidates };
   }
 
   return Object.keys(overrides).length ? overrides : null;
@@ -149,24 +156,56 @@ export function isModuleReachable(rule: ModuleAccessRule): boolean {
 }
 
 /**
- * The starting point a newly-restricted account gets: everything off but Candidates.
+ * The starting point when an admin switches on "Choose which areas" for somebody
+ * who was following their role: exactly what that role gives them TODAY.
  *
- * The admin UI calls this rather than rebuilding the same loop - the two used to be
- * separate, one over moduleIds and one over TOGGLEABLE_MODULES, which is precisely the
- * pair that drifts once somebody adds a module.
+ * It used to be "everything off except Candidates", which meant ticking the box
+ * silently took away every other area, and the editor looked like it had
+ * forgotten what the person had (Aimee, Nov 30 2026). Starting from the role means
+ * ticking the box changes nothing until a button is changed.
  *
- * Every toggleable module is written EXPLICITLY rather than leaving the off ones absent.
- * resolveUserModuleRule treats a missing key as off too, so both agree - but a complete
- * object is what the admin screen reads back, and a sparse one would render as though
- * nothing had been configured.
+ * Every toggleable module is written EXPLICITLY. resolveUserModuleRule treats a
+ * missing key as off too, so both agree, but a complete object is what the admin
+ * screen reads back.
  */
-export function candidatesOnlyOverrides(): UserModuleOverrides {
+export function overridesFromRole(policy: ModuleAccessPolicy, role: RoleName): UserModuleOverrides {
   const overrides: UserModuleOverrides = {};
   for (const moduleId of TOGGLEABLE_MODULES) {
-    overrides[moduleId] =
-      moduleId === "candidates"
-        ? { accessLevel: "VIEW_ONLY", showInSidebar: true }
-        : { accessLevel: "HIDDEN", showInSidebar: false };
+    const rule = getModuleAccessRule(policy, moduleId, role);
+    overrides[moduleId] = { accessLevel: rule.accessLevel, showInSidebar: rule.accessLevel === "HIDDEN" ? false : rule.showInSidebar };
   }
   return overrides;
+}
+
+/**
+ * Does a per-person Edit grant stand in for this role permission?
+ *
+ * Only for the audited areas in EDITABLE_MODULES, and only when THIS account has
+ * been given Edit (or Full) on that area. Never for ADMIN/RECRUITER, who already
+ * hold every permission this could grant. Reads are never widened: every
+ * permission a grant can stand in for is a :write one.
+ */
+export function editGrantAllows(
+  overrides: UserModuleOverrides | null | undefined,
+  permission: Permission
+): boolean {
+  if (!overrides) return false;
+  for (const moduleId of EDITABLE_MODULES) {
+    if (!EDIT_GRANT_PERMISSIONS[moduleId]?.includes(permission)) continue;
+    const level = overrides[moduleId]?.accessLevel;
+    if (level === "EDIT" || level === "FULL_ACCESS") return true;
+  }
+  return false;
+}
+
+/**
+ * The page-side twin of requireApiPermission: the role has the permission, or an
+ * Edit grant on an audited area stands in for it. Use it wherever a page decides
+ * whether to show write controls, so the page and the API agree.
+ */
+export function canWriteWith(
+  access: { role: RoleName; viewer?: { moduleOverrides: UserModuleOverrides | null } | null },
+  permission: Permission
+): boolean {
+  return hasPermission(access.role, permission) || editGrantAllows(access.viewer?.moduleOverrides, permission);
 }

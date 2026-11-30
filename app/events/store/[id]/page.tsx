@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { requireModulePageAccess } from "@/lib/data/module-access";
-import { hasPermission } from "@/lib/auth/roles";
+import { canWriteWith } from "@/lib/auth/user-module-access";
 import { prisma } from "@/lib/prisma";
 import { getStoreSummary } from "@/lib/party-store/server";
 import { PartyStoreWorkspace } from "@/components/party-store/PartyStoreWorkspace";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // on a career fair, still opens here.
 export default async function PartyStorePage({ params }: { params: Promise<{ id: string }> }) {
   const access = await requireModulePageAccess("events");
-  if (!hasPermission(access.role, "events:write")) notFound();
+  if (!canWriteWith(access, "events:write")) notFound();
   const { id } = await params;
   const owner = await prisma.partyStore.findUnique({ where: { id }, select: { event: { select: { id: true, audience: true } } } });
   if (owner?.event?.audience === "INTERNAL") redirect(`/company-events/${owner.event.id}?tab=store`);

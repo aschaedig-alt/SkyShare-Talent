@@ -1572,6 +1572,100 @@ side menu.
 
 ---
 
+### 97. Nobody has used a per-person Edit on Events with a real non-admin login
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+Team members > Candidate & area access now has Off / View / Edit per area, and Edit on
+Events lets a hiring manager run company events and the party store. Checked by the
+session: the gate logic against the live stored access (an Edit grant opens events:write
+and nothing else: not candidates, files, calendar, jobs or settings), and the editor
+opening on what is stored, on desktop and at 375px. NOT checked: a real non-admin doing
+anything. Local dev signs everyone in as an admin, and View as is read-only by design.
+
+**How to check it:** set Jonathan's Events to Edit and save. View as him and open the
+party store tab, which should show the store rather than "Only people who can edit
+events". Then have him sign in himself and check one guest in and back out.
+
+**What would count as a pass:** the store opens for him and the check-in saves. On an area
+still set to View (Candidates, say), nothing he does saves.
+
+---
+
+### 98. View as somebody who hasn't signed in yet has only run on local
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+Waiting for first sign-in now has View as. It borrows the INVITE's saved access, so you
+see what they will get on day one. Checked by the session: the scope it builds for all
+three live invites (Morgan's six areas, Cameron's one candidate, Devon following his
+role). NOT checked: starting it for real. View as needs a real sign-in, so it does nothing
+on local dev.
+
+**How to check it:** on the live site, press View as on Morgan Langholf.
+
+**What would count as a pass:** the banner says "hasn't signed in yet", and the side menu
+shows Events, Imports, Reports, People, Fleet and Handbook, and nothing else.
+
+---
+
+### 99. The Email invite button has not opened Gmail from a real account
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+Email invite opens a ready-written Gmail message to the invitee, cc hro@, in the clicker's
+own Google account (Front cannot send as a personal address). Checked by the session: the
+link and its text for all three invites. NOT checked: Gmail opening it on the live site.
+Local dev has no signed-in address, so the "from" account could not be chosen there.
+
+**How to check it:** on the live site, press Email invite on any pending invite.
+
+**What would count as a pass:** Gmail opens a new message from aschaedig@ to them, cc
+hro@skyshare.com, with the sign-in link in the body. Closing it without sending is fine.
+The row then says "invite email opened in Gmail".
+
+---
+
+### 100. Session hosts have not been put on a real invite
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+Every orientation session now lists Session hosts (Aimee, Kevin, Morgan, Hannah by
+default). They go on the Google invite with the attendees, and they no longer show as "On
+the invite, but not on this session". Checked by the session: the section renders on the
+Dec 4 session with the four hosts. NOT checked: anything that reads or writes the Google
+invite, because local dev has no Google sign-in.
+
+**How to check it:** open the Dec 4 session on the live site.
+
+**What would count as a pass:** Aimee, Kevin and Morgan show "on invite", and the yellow
+"not on this session" box no longer lists them. Hannah shows "not on invite yet" with a
+button to add her, which emails her when pressed.
+
+---
+
+### 101. Offers switched off for somebody has not been seen from their side
+
+**Status:** OPEN
+**Added:** 2026-11-30
+
+Offers is its own area now. Everyone who had Candidates keeps Offers until it is switched
+off (checked against the live data: no account gained or lost anything). With Offers off,
+the Offers page is refused, the Offers tab on a candidate is gone, and the offer fields are
+left out of the page. NOT checked from a non-admin's side.
+
+**How to check it:** set somebody's Offers to Off, then View as them and open a
+candidate who has an offer.
+
+**What would count as a pass:** no Offers tab, no "manage in Offers" line under Applied
+to, and Recruiting > Offers is missing from their menu.
+
+---
+
 ## Closed
 
 ### 2. Private HR notes have never been loaded by a non-HR viewer

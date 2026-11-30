@@ -16,6 +16,8 @@ type Lvl = "Full" | "View" | "Hidden";
 const GRID: Record<ModuleId, [Lvl, Lvl, Lvl]> = {
   "command-center": ["Full", "View", "View"],
   candidates: ["Full", "View", "Hidden"],
+  // Its own module since Nov 30 2026; same row as Candidates, which it used to ride on.
+  offers: ["Full", "View", "Hidden"],
   "recruiting-jobs": ["Full", "View", "Hidden"],
   "pilot-requirements": ["Full", "View", "Hidden"],
   matching: ["Full", "View", "Hidden"],

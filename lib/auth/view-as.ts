@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { isRoleName, type RoleName } from "@/lib/auth/roles";
 import { logActivity } from "@/lib/activity/logger";
-import { VIEW_AS_MAX_MINUTES, type ViewAsTokenState } from "@/lib/auth/view-as-token";
+import { INVITE_VIEW_AS_PREFIX, VIEW_AS_MAX_MINUTES, inviteIdFromViewAsId, type ViewAsTokenState } from "@/lib/auth/view-as-token";
 
 /**
  * "View as" — an ADMIN borrows another account's identity to see exactly what it
@@ -38,6 +38,18 @@ import { VIEW_AS_MAX_MINUTES, type ViewAsTokenState } from "@/lib/auth/view-as-t
 type TargetRow = { id: string; email: string | null; name: string | null; role: string };
 
 async function loadTarget(userId: string): Promise<TargetRow | null> {
+  // An invite nobody has claimed yet. Once it is claimed the person has a real
+  // account and the invite stops resolving, so a view-as begun before their first
+  // sign-in drops on the next request rather than showing a stale picture.
+  const inviteId = inviteIdFromViewAsId(userId);
+  if (inviteId) {
+    const invite = await prisma.userInvite.findUnique({
+      where: { id: inviteId },
+      select: { id: true, email: true, name: true, role: true, claimedAt: true }
+    });
+    if (!invite || invite.claimedAt) return null;
+    return { id: `${INVITE_VIEW_AS_PREFIX}${invite.id}`, email: invite.email, name: invite.name, role: invite.role };
+  }
   return prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true, name: true, role: true }
@@ -78,9 +90,9 @@ export async function startViewAs(params: {
     activityType: "VIEW_AS_STARTED",
     userId: realUserId,
     userEmail: realEmail,
-    description: `Started viewing as ${target.name ?? target.email ?? target.id} (${target.role}), read-only`,
-    entityType: "User",
-    entityId: target.id,
+    description: `Started viewing as ${target.name ?? target.email ?? target.id} (${target.role}${inviteIdFromViewAsId(target.id) ? ", not signed in yet - their invite's access" : ""}), read-only`,
+    entityType: inviteIdFromViewAsId(target.id) ? "UserInvite" : "User",
+    entityId: inviteIdFromViewAsId(target.id) ?? target.id,
     metadata: { targetEmail: target.email, targetRole: target.role }
   });
 
@@ -100,8 +112,8 @@ export async function endViewAs(params: {
     userId: realUserId,
     userEmail: realEmail,
     description: `Stopped viewing as ${state.name ?? state.email ?? state.userId} (${reason})`,
-    entityType: "User",
-    entityId: state.userId,
+    entityType: inviteIdFromViewAsId(state.userId) ? "UserInvite" : "User",
+    entityId: inviteIdFromViewAsId(state.userId) ?? state.userId,
     metadata: { reason, minutes: Math.round((Date.now() - state.startedAt) / 60_000) }
   });
 }

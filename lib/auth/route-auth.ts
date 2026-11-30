@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
+import { editGrantAllows } from "@/lib/auth/user-module-access";
 import { hasPermission, isRoleName, type Permission, type RoleName } from "@/lib/auth/roles";
 import { isAuthRequired } from "@/lib/auth/auth-config";
 import { isEmailBlocked } from "@/lib/auth/blocklist";
@@ -150,7 +151,13 @@ export async function requireApiPermission(permission: Permission): Promise<ApiA
     return resolved;
   }
 
-  if (!hasPermission(resolved.user.role, permission)) {
+  // A per-person Edit grant (Settings > Team members) can stand in for a :write
+  // permission the role lacks, but only on the audited areas in EDITABLE_MODULES.
+  // See lib/auth/scoping-options.ts for why that list is short on purpose.
+  if (
+    !hasPermission(resolved.user.role, permission) &&
+    !editGrantAllows(resolved.user.viewer?.moduleOverrides, permission)
+  ) {
     return {
       ok: false,
       response: NextResponse.json({ message: "You do not have permission to perform this action." }, { status: 403 })

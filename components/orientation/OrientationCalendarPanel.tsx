@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui";
+import { SessionHostsPanel, type Host } from "@/components/orientation/SessionHostsPanel";
 
 // Creating the orientation calendar invite, and inviting the attendees to it.
 //
@@ -30,6 +31,8 @@ type Preview = {
   };
   attendees: AttendeeEmail[];
   supervisors: SupervisorGuest[];
+  hosts: Host[];
+  hostsFollowStanding: boolean;
   existing:
     | {
         eventId: string;
@@ -37,7 +40,7 @@ type Preview = {
         hangoutLink: string | null;
         createdAt: string;
         liveAttendees: string[];
-        /** New hires on the invite who are not on this session (supervisors of attendees excluded). */
+        /** New hires on the invite who are not on this session (supervisors of attendees and hosts excluded). */
         noLongerAttending: Array<{ name: string; email: string }>;
         missingInGoogle: boolean;
         /** true = matches the session, false = stale, null = no baseline recorded. */
@@ -167,7 +170,13 @@ export function OrientationCalendarPanel({
       return;
     }
     const names = fresh.map((a) => a.name).join(", ");
-    if (!confirm(`Invite ${fresh.length} attendee${fresh.length === 1 ? "" : "s"} to the calendar event?\n\n${names}\n\nGoogle emails them immediately. This cannot be undone.`)) {
+    // The session's hosts go on with them - addOrientationAttendeesToEvent adds them
+    // server side, so the confirm has to name them too.
+    const hostsToAdd = (preview?.hosts ?? []).filter((h) => !already.has(h.email.toLowerCase()));
+    const hostLine = hostsToAdd.length
+      ? `\n\nAnd the session ${hostsToAdd.length === 1 ? "host" : "hosts"}: ${hostsToAdd.map((h) => h.name).join(", ")}`
+      : "";
+    if (!confirm(`Invite ${fresh.length} attendee${fresh.length === 1 ? "" : "s"} to the calendar event?\n\n${names}${hostLine}\n\nGoogle emails them immediately. This cannot be undone.`)) {
       return;
     }
     void act("add-attendees");
@@ -327,6 +336,19 @@ export function OrientationCalendarPanel({
           {result ? (
             <p className="mt-3 text-[12.5px] font-semibold text-emerald-700 dark:text-emerald-300">{result}</p>
           ) : null}
+
+          <SessionHostsPanel
+            sessionId={sessionId}
+            hosts={preview.hosts}
+            followsStanding={preview.hostsFollowStanding}
+            liveAttendees={alreadyOn}
+            hasInvite={Boolean(existing && !existing.missingInGoogle && !preview.blocker)}
+            inviteExists={Boolean(existing && !existing.missingInGoogle)}
+            busy={busy}
+            onAddToInvite={(emails) => void act("add-guests", emails)}
+            onRemoveFromInvite={(emails) => void act("remove-guests", emails)}
+            onChanged={() => void load()}
+          />
 
           {existing && !preview.blocker ? (
             <GuestPicker

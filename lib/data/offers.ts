@@ -59,8 +59,8 @@ function latestOfferEvent(a: {
 // top of All. Other orders are a choice on the page (OffersWorkspace). A signed
 // offer nobody has onboarded is still called out by the banner and its card.
 
-// viewer is REQUIRED. Offers ride on the CANDIDATES module (see app/offers/page.tsx),
-// which is precisely the module a hand-picked hiring manager has switched ON - so this
+// viewer is REQUIRED. Offers rode on the CANDIDATES module until Nov 30 2026 and still
+// inherit its setting for any account saved before the split - so this
 // board is reachable by the one account the allowlist exists to contain, and it carries
 // every candidate's name, email, job title, offer status and decline reason. Making the
 // parameter required rather than optional is deliberate: an optional viewer defaulting to

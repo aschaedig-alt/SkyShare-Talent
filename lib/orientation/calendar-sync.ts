@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getSessionHosts, type SessionHost } from "@/lib/orientation/session-hosts";
 import { addInviteAttendees, createInviteEvent, getInviteEvent, removeInviteAttendees, updateInviteEvent } from "@/lib/google/calendar";
 import { getUserCalendar } from "@/lib/google/user-calendar";
 import { resolveSupervisors } from "@/lib/front/orientation-email";
@@ -243,6 +244,10 @@ export type OrientationCalendarPreview = {
   attendees: AttendeeEmail[];
   /** The attendees' own supervisors, offered as one-click guests. */
   supervisors: SupervisorGuest[];
+  /** Who runs the day (lib/orientation/session-hosts.ts). Go on the invite as guests. */
+  hosts: SessionHost[];
+  /** True while this session still follows the standing host list. */
+  hostsFollowStanding: boolean;
   /** Already created? Then this holds what is really on the event in Google. */
   existing:
     | (OrientationCalendarRecord & {
@@ -302,6 +307,7 @@ export async function previewOrientationCalendar(
 
   const access = await getUserCalendar(actingUserEmail);
   const record = await getOrientationCalendarRecord(sessionId);
+  const hostInfo = await getSessionHosts(sessionId);
   let existing: OrientationCalendarPreview["existing"] = null;
   if (record) {
     let live: Awaited<ReturnType<typeof getInviteEvent>> = null;
@@ -325,7 +331,7 @@ export async function previewOrientationCalendar(
     existing = {
       ...record,
       liveAttendees: live?.attendees ?? [],
-      noLongerAttending: live ? await hiresOnInviteNotAttending(sessionId, live.attendees) : [],
+      noLongerAttending: live ? await hiresOnInviteNotAttending(sessionId, live.attendees, hostInfo.hosts) : [],
       // Only assert "deleted in Google" when we actually got an answer back.
       missingInGoogle: reachable && live === null,
       inStep,
@@ -335,7 +341,15 @@ export async function previewOrientationCalendar(
     };
   }
 
-  return { draft, attendees, supervisors: await sessionSupervisors(sessionId), existing, blocker: access.blocker };
+  return {
+    draft,
+    attendees,
+    supervisors: await sessionSupervisors(sessionId),
+    hosts: hostInfo.hosts,
+    hostsFollowStanding: hostInfo.followsStanding,
+    existing,
+    blocker: access.blocker
+  };
 }
 
 // --- the two actions --------------------------------------------------------
@@ -477,12 +491,17 @@ export async function addOrientationAttendeesToEvent(
   if (!record) throw new Error("No calendar event for this session yet — create the invite first.");
 
   const attendees = await sessionAttendeeEmails(sessionId);
-  const emails = attendees.map((a) => a.email).filter((e): e is string => Boolean(e));
+  const attendeeEmails = attendees.map((a) => a.email).filter((e): e is string => Boolean(e));
   const skipped = attendees.filter((a) => !a.email).map((a) => a.name);
 
-  if (emails.length === 0) {
+  if (attendeeEmails.length === 0) {
     throw new Error("None of this session's attendees have an email address on file.");
   }
+  // The session's hosts ride along, so nobody has to remember to invite them
+  // (Aimee, Nov 30 2026). The confirm dialog in the panel names them too.
+  const { hosts } = await getSessionHosts(sessionId);
+  const seen = new Set(attendeeEmails.map((e) => e.toLowerCase()));
+  const emails = [...attendeeEmails, ...hosts.map((h) => h.email).filter((e) => !seen.has(e.toLowerCase()))];
 
   const res = await addInviteAttendees(access.client, record.calendarId, record.eventId, emails, "all");
   return { ...res, skipped };
@@ -562,8 +581,16 @@ function lowerEmails(list: Array<string | null | undefined>): string[] {
  * out even when they are a new hire themselves (a new base manager invited for
  * their own team member): they are on the invite on purpose.
  */
-async function hiresOnInviteNotAttending(sessionId: string, liveAttendees: string[]): Promise<Array<{ name: string; email: string }>> {
-  const live = lowerEmails(liveAttendees);
+async function hiresOnInviteNotAttending(
+  sessionId: string,
+  liveAttendees: string[],
+  hosts: SessionHost[]
+): Promise<Array<{ name: string; email: string }>> {
+  // Hosts are on the invite on purpose. Aimee, Kevin and Morgan were being listed
+  // here with a "Take off the invite" button (Nov 30 2026) because they also have
+  // NewHire records and are not attendees.
+  const hostEmails = new Set(lowerEmails(hosts.map((h) => h.email)));
+  const live = lowerEmails(liveAttendees).filter((e) => !hostEmails.has(e));
   if (live.length === 0) return [];
   const [hires, attending] = await Promise.all([
     prisma.$queryRawUnsafe<Array<{ id: string; name: string; ssEmail: string | null; personalEmail: string | null }>>(

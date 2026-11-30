@@ -1,10 +1,12 @@
+import { getWorkspaceModuleAccessPolicy, requireModulePageAccess } from "@/lib/data/module-access";
 import { UsersManagementWorkspace } from "@/components/settings/UsersManagementWorkspace";
-import { requireModulePageAccess } from "@/lib/data/module-access";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getBlockedEmails } from "@/lib/auth/blocklist";
-import { parseUserModuleOverrides } from "@/lib/auth/user-module-access";
+import { overridesFromRole, parseUserModuleOverrides, type UserModuleOverrides } from "@/lib/auth/user-module-access";
+import { roleNames } from "@/lib/auth/roles";
+import { readInviteEmailLog } from "@/lib/auth/invite-email-log";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +20,7 @@ export default async function UsersPage() {
 
   try {
 
-    const [users, blockedEmails, session, invites] = await Promise.all([
+    const [users, blockedEmails, session, invites, policy, emailLog] = await Promise.all([
       prisma.user.findMany({
         include: {
           accounts: true,
@@ -36,7 +38,14 @@ export default async function UsersPage() {
       getBlockedEmails(),
       getServerSession(authOptions),
       prisma.userInvite.findMany({ where: { claimedAt: null }, orderBy: { createdAt: "desc" } }),
+      getWorkspaceModuleAccessPolicy(),
+      readInviteEmailLog(),
     ]);
+
+    // Where "Choose which areas" starts for each role: what that role gets today.
+    const roleStartingPoints = Object.fromEntries(
+      roleNames.map((role) => [role, overridesFromRole(policy, role)])
+    ) as Record<string, UserModuleOverrides>;
 
     // Pending invites are people who have been configured but have never signed
     // in, so they have no User row to appear in the list above. Without this the
@@ -84,6 +93,7 @@ export default async function UsersPage() {
           displayName: inviteCandidateNames.get(id) ?? "(no longer in the system)",
         })),
         createdAt: invite.createdAt.toISOString(),
+        emailOpened: emailLog[invite.id] ?? null,
       };
     });
 
@@ -119,6 +129,9 @@ export default async function UsersPage() {
           currentUserId={session?.user?.id ?? null}
           blockedEmails={blockedEmails}
           pendingInvites={pendingInvites}
+          roleStartingPoints={roleStartingPoints}
+          currentUserEmail={session?.user?.email ?? null}
+          currentUserName={session?.user?.name ?? null}
         />
       </div>
     );

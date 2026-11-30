@@ -27,3 +27,16 @@ export function isMutatingMethod(method: string) {
   const m = method.toUpperCase();
   return m !== "GET" && m !== "HEAD" && m !== "OPTIONS";
 }
+
+/**
+ * View as somebody who has been invited but has never signed in (Aimee, Nov 30
+ * 2026). They have no User row yet, so the borrowed identity is the INVITE, under
+ * an id of this shape. lib/auth/viewer-scope.ts reads the invite's saved access for
+ * it - which is exactly what they will get on first sign-in - and every gate
+ * downstream works unchanged. No real User id can collide: those are cuids.
+ */
+export const INVITE_VIEW_AS_PREFIX = "invite:";
+
+export function inviteIdFromViewAsId(id: string | null | undefined): string | null {
+  return id && id.startsWith(INVITE_VIEW_AS_PREFIX) ? id.slice(INVITE_VIEW_AS_PREFIX.length) || null : null;
+}

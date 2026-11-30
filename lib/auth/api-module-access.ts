@@ -38,9 +38,9 @@ const PATH_MODULES: Array<[string, ModuleId]> = [
   ["/api/candidate-metrics", "candidates"],
   ["/api/resume-intake", "candidates"],
   ["/api/document-intake", "candidates"],
-  ["/api/offers", "candidates"],
+  ["/api/offers", "offers"],
   ["/candidates", "candidates"],
-  ["/offers", "candidates"],
+  ["/offers", "offers"],
 
   // --- interviewing / scheduling ---
   ["/api/interviews", "calendar"],

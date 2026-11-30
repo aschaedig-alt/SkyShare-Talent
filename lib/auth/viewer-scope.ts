@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { isHrTeam, type RoleName } from "@/lib/auth/roles";
 import type { DeptKey } from "@/lib/calendar/departments";
 import { parseUserModuleOverrides, type UserModuleOverrides } from "@/lib/auth/user-module-access";
+import { inviteIdFromViewAsId } from "@/lib/auth/view-as-token";
 
 // The signed-in user's department/tag scoping, resolved once per page and
 // threaded through to whichever data-fetch functions need it (employees,
@@ -76,6 +77,48 @@ export const resolveViewerScope = cache(async function resolveViewerScope(
 ): Promise<ViewerScope> {
   // No user id at all (the local-dev bypass) cannot have an override to read.
   if (!userId) return unrestrictedScope(role, userId, email, null);
+
+  // View as somebody invited who has never signed in: the borrowed id names their
+  // INVITE (lib/auth/view-as-token.ts), and the scope is what that invite will
+  // apply on first sign-in (lib/auth/invites.ts claimPendingInvite). Fails closed
+  // the same way as below: allowlist on with nothing readable is an empty list.
+  const inviteId = inviteIdFromViewAsId(userId);
+  if (inviteId) {
+    const invite = await prisma.userInvite.findUnique({
+      where: { id: inviteId },
+      select: {
+        department: true,
+        isExecutive: true,
+        restrictCandidatesToDepartment: true,
+        restrictCandidatesToAllowlist: true,
+        allowlistCanAnnotate: true,
+        moduleAccessJson: true,
+        candidateIdsJson: true
+      }
+    });
+    if (role === "ADMIN" || role === "RECRUITER") return unrestrictedScope(role, userId, email, null);
+    let ids: string[] = [];
+    try {
+      const parsed = JSON.parse(invite?.candidateIdsJson ?? "[]") as unknown;
+      ids = Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+    } catch {
+      ids = [];
+    }
+    const restrict = invite?.restrictCandidatesToAllowlist ?? false;
+    return {
+      role,
+      userId,
+      email,
+      department: (invite?.department as DeptKey | null) ?? null,
+      isExecutive: invite?.isExecutive ?? false,
+      restrictCandidatesToDepartment: invite?.restrictCandidatesToDepartment ?? false,
+      restrictCandidatesToAllowlist: restrict,
+      allowedCandidateIds: restrict ? ids : null,
+      allowlistCanAnnotate: restrict ? (invite?.allowlistCanAnnotate ?? false) : false,
+      isHr: isHrTeam(role, null),
+      moduleOverrides: parseUserModuleOverrides(invite?.moduleAccessJson)
+    };
+  }
 
   // Read per request rather than caching the allowlist on the JWT. auth.ts puts
   // only id + role on the token, and deliberately so: a token-cached allowlist

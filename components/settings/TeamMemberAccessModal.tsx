@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useDialogClose } from "@/lib/hooks/useDialogClose";
+import { Modal } from "@/components/ui/Modal";
 import { CandidateAccessPicker, type PickedCandidate } from "@/components/settings/CandidateAccessPicker";
 import { ModuleAccessToggles } from "@/components/settings/ModuleAccessToggles";
 import { SCOPING_DEPARTMENTS } from "@/lib/auth/scoping-options";
@@ -30,6 +30,8 @@ type TeamMemberAccessModalProps = {
   // Only used in edit mode, to diff the candidate list into add/remove.
   originalCandidateIds?: string[];
   userId?: string;
+  /** What each role gives today, area by area - where "Choose which areas" starts. */
+  roleStartingPoints: Record<string, UserModuleOverrides>;
   onClose: () => void;
   onSaved: (message: string) => void;
 };
@@ -45,6 +47,7 @@ export function TeamMemberAccessModal({
   initial,
   originalCandidateIds = [],
   userId,
+  roleStartingPoints,
   onClose,
   onSaved
 }: TeamMemberAccessModalProps) {
@@ -56,10 +59,6 @@ export function TeamMemberAccessModal({
   // cannot know that until it asks, so the first attempt comes back describing the
   // account and the admin decides whether to go on.
   const [confirmOverwrite, setConfirmOverwrite] = useState<string | null>(null);
-
-  useDialogClose(() => {
-    if (!saving) onClose();
-  }, true);
 
   function patch(next: Partial<AccessDraft>) {
     setDraft((current) => ({ ...current, ...next }));
@@ -129,14 +128,10 @@ export function TeamMemberAccessModal({
   const canSave = mode === "edit" || emailValid;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-brand-lea/40 p-4"
-      onClick={() => !saving && onClose()}
-    >
-      <div
-        className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded bg-white p-5 shadow-xl dark:bg-brand-panel"
-        onClick={(e) => e.stopPropagation()}
-      >
+    // The shared Modal: its overlay is the one scroll container, so a tall editor
+    // (every area now has three buttons) scrolls to its Save button on a 1536x695
+    // laptop without a second scrollbar inside the panel.
+    <Modal open onClose={onClose} busy={saving} maxWidth="max-w-2xl" title={mode === "invite" ? "Add a team member" : "Access"}>
         <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brand-gold">
           {mode === "invite" ? "Add a team member" : "Access"}
         </p>
@@ -281,6 +276,7 @@ export function TeamMemberAccessModal({
           <ModuleAccessToggles
             value={draft.moduleOverrides}
             onChange={(moduleOverrides) => patch({ moduleOverrides })}
+            startingPoint={roleStartingPoints[draft.role] ?? {}}
             disabled={saving}
           />
         </div>
@@ -326,7 +322,6 @@ export function TeamMemberAccessModal({
             {saving ? "Saving…" : mode === "invite" ? "Add team member" : "Save access"}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { requireModulePageAccess } from "@/lib/data/module-access";
-import { hasPermission } from "@/lib/auth/roles";
+import { canWriteWith } from "@/lib/auth/user-module-access";
 import { prisma } from "@/lib/prisma";
 import { getExecHuntAdminProps } from "@/lib/exec-hunt/admin-props";
 import { ExecHuntAdmin } from "@/components/exec-hunt/ExecHuntAdmin";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ExecHuntAdminPage() {
   const access = await requireModulePageAccess("events");
-  if (!hasPermission(access.role, "events:write")) notFound();
+  if (!canWriteWith(access, "events:write")) notFound();
 
   const home = await prisma.eventActivity.findFirst({
     where: { kind: "SCAVENGER_HUNT", event: { audience: "INTERNAL" } },

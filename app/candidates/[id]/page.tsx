@@ -8,6 +8,7 @@ import { getPageLayout } from "@/lib/data/page-layout";
 import { getTeamMembers, getInterviewers } from "@/lib/data/team";
 import { isAdminOrRecruiter, hasPermission } from "@/lib/auth/roles";
 import { resolveViewerScope } from "@/lib/auth/viewer-scope";
+import { isModuleReachable, resolveUserModuleRule } from "@/lib/auth/user-module-access";
 import { notFound } from "next/navigation";
 
 type CandidateDetailPageProps = {
@@ -43,6 +44,28 @@ export default async function CandidateDetailPage({ params }: CandidateDetailPag
   if (!candidate) {
     notFound();
   }
+
+  // Offers are their own area since Nov 30 2026. Somebody who can see the candidate
+  // but not offers gets no Offers tab, and the offer fields are blanked HERE, on the
+  // server, so they are not sitting in the page payload either. What stays is the
+  // application status itself (e.g. "Offer declined" as a Paycom disposition) -
+  // that is the candidate pipeline, which they were granted.
+  const canSeeOffers = isModuleReachable(resolveUserModuleRule(access.policy, "offers", access.role, viewer.moduleOverrides));
+  if (!canSeeOffers) {
+    candidate.applications = candidate.applications.map((a) => ({
+      ...a,
+      offerStatus: "NONE",
+      offerSentAt: null,
+      offerSignedAt: null,
+      offerDeclinedAt: null,
+      offerDeclineReason: null,
+      offerNotSentAt: null,
+      offerNotSentReason: null,
+      offerStartDate: null,
+      offerSource: null,
+      offerSteps: {}
+    }));
+  }
   // Whoever is signed in is pre-selected as the interviewer — the common case
   // is recording your own interview, and it also makes "my recent interviews"
   // work without anyone having to remember to set it.
@@ -75,6 +98,7 @@ export default async function CandidateDetailPage({ params }: CandidateDetailPag
       // question is whether an admin granted them the annotate right.
       canAnnotate={Boolean(viewer.allowlistCanAnnotate)}
       viewerIsHr={viewer.isHr}
+      canSeeOffers={canSeeOffers}
       savedLayout={layout.layout}
       savedWidgets={layout.widgets}
       travelTrips={travelTrips}

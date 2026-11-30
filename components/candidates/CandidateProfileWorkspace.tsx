@@ -56,6 +56,8 @@ type CandidateProfileWorkspaceProps = {
   canAnnotate?: boolean;
   /** Is the person reading this on the HR team? Gates the private-note controls only. */
   viewerIsHr?: boolean;
+  /** False hides the Offers tab: Offers is its own area since Nov 30 2026. The page blanks the offer fields too. */
+  canSeeOffers?: boolean;
   canDelete?: boolean;
   canCreateJob?: boolean;
   savedLayout?: GridItem[] | null;
@@ -191,6 +193,7 @@ export function CandidateProfileWorkspace({
   canEdit = false,
   canAnnotate = false,
   viewerIsHr = false,
+  canSeeOffers = true,
   canDelete = false,
   canCreateJob = false,
   savedLayout = null,
@@ -323,7 +326,9 @@ export function CandidateProfileWorkspace({
   const tabs: Array<{ id: ProfileTab; label: string; icon: typeof FileText; count: number }> = [
     { id: "documents", label: "Documents", icon: FileText, count: candidate.files.length },
     { id: "applications", label: "Applied to", icon: Briefcase, count: candidate.applications.length },
-    { id: "offers", label: "Offers", icon: FileSignature, count: candidate.applications.filter((a) => (a.offerStatus ?? "NONE") !== "NONE").length },
+    ...(canSeeOffers
+      ? [{ id: "offers" as const, label: "Offers", icon: FileSignature, count: candidate.applications.filter((a) => (a.offerStatus ?? "NONE") !== "NONE").length }]
+      : []),
     { id: "notes", label: "Notes", icon: StickyNote, count: candidate.notes.length },
     { id: "interviews", label: "Interviews", icon: CalendarClock, count: candidate.interviews.length },
     { id: "timeline", label: "Timeline", icon: Clock, count: candidate.timeline.length },
@@ -883,7 +888,7 @@ export function CandidateProfileWorkspace({
           {/* Offers tab — one place to work every offer, per job. An offer is the
               last act of recruiting, so it gets its own home rather than hiding
               inside the application list. */}
-          {activeTab === "offers" && (
+          {activeTab === "offers" && canSeeOffers && (
             <section className="rounded bg-white p-4 shadow-panel ring-1 ring-brand-lea/10 dark:bg-brand-panel dark:ring-white/10">
               <div className="space-y-3">
                 {candidate.applications.length > 0 ? (

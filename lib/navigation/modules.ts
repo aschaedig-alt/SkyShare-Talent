@@ -57,6 +57,12 @@ export type AccessLevel = (typeof accessLevels)[number];
 export const moduleIds = [
   "command-center",
   "candidates",
+  // Split out of "candidates" on Nov 30 2026 (Aimee: plenty of people should see
+  // candidates without seeing offers). Anything stored before the split has no
+  // "offers" entry; both readers inherit the candidates rule for it, so nobody
+  // gained or lost anything the day this shipped. See normalizeModuleAccessPolicy
+  // and parseUserModuleOverrides.
+  "offers",
   "recruiting-jobs",
   "pilot-requirements",
   "matching",
@@ -195,9 +201,9 @@ export const navigationGroups: readonly NavigationGroup[] = [
           },
           { id: "matching", href: "/matching", label: "Matchboard", icon: Radar },
           // An offer is the last step of recruiting, so it lives here rather than
-          // under People. Rides on the candidates module's access (it is a view of
-          // candidate applications, not a separate thing to permission).
-          { id: "candidates", href: "/offers", label: "Offers", icon: FileSignature }
+          // under People. Its own module since Nov 30 2026, so an account can see
+          // candidates without seeing offers.
+          { id: "offers", href: "/offers", label: "Offers", icon: FileSignature }
         ]
       },
       {
@@ -216,7 +222,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
         items: [
           { id: "calendar", href: "/calendar", label: "Calendar", icon: CalendarDays },
           // Interviews that happened with no write-up yet. Rides on the calendar
-          // module's access, like Offers rides on candidates above — it is a view
+          // module's access — it is a view
           // of calendar interviews, not a separate thing to permission.
           { id: "calendar", href: "/interviews/debrief", label: "Debrief Queue", icon: CalendarCheck },
           { id: "scheduling", href: "/scheduling", label: "Scheduling", icon: CalendarClock },
@@ -519,6 +525,12 @@ export function normalizeModuleAccessPolicy(value: unknown): ModuleAccessPolicy 
     const modulePolicy = rawPolicy[moduleId];
 
     if (!modulePolicy || typeof modulePolicy !== "object") {
+      // A policy saved before Offers was its own module: Offers keeps whatever
+      // Candidates had, which is what every role was actually getting then.
+      // "candidates" precedes "offers" in moduleIds, so it is already resolved.
+      if (moduleId === "offers") {
+        normalized.offers = JSON.parse(JSON.stringify(normalized.candidates));
+      }
       continue;
     }
 

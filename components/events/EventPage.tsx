@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { requireModulePageAccess } from "@/lib/data/module-access";
-import { hasPermission } from "@/lib/auth/roles";
+import { canWriteWith } from "@/lib/auth/user-module-access";
 import { getEventDetail } from "@/lib/data/events";
 import { eventHref, isEventTab, type EventTab } from "@/lib/events/constants";
 import { getStoreSummary } from "@/lib/party-store/server";
@@ -41,7 +41,7 @@ export async function EventPage({
   if (event.audience !== "INTERNAL") return <EventDetailWorkspace event={event} />;
 
   const tab: EventTab = isEventTab(rawTab) ? rawTab : "overview";
-  const canWrite = hasPermission(access.role, "events:write");
+  const canWrite = canWriteWith(access, "events:write");
 
   let storeTab = null;
   if (tab === "store") {

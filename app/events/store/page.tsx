@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireModulePageAccess } from "@/lib/data/module-access";
-import { hasPermission } from "@/lib/auth/roles";
+import { canWriteWith } from "@/lib/auth/user-module-access";
 import { prisma } from "@/lib/prisma";
 import { R } from "@/components/reports/report-ui";
 import { formatCents } from "@/lib/party-store/shared";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PartyStoresPage() {
   const access = await requireModulePageAccess("events");
-  if (!hasPermission(access.role, "events:write")) notFound();
+  if (!canWriteWith(access, "events:write")) notFound();
 
   const [stores, events] = await Promise.all([
     prisma.partyStore.findMany({
