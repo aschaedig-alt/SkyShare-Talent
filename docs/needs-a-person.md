@@ -1712,6 +1712,27 @@ delete the test photos.
 
 ---
 
+### 106. Save as the new default has not been clicked through in a real dialog
+
+**Status:** OPEN
+**Added:** 2026-12-01
+
+App emails (party RSVP reminder, store-credit email, receipt note, check-in rating
+request single and bulk, orientation summary) can now be sent Just this once or Saved as
+the new default (lib/email-templates, components/shared/TemplateSaveChoice.tsx). The
+session tested the save API live (save, second save, undo, reset, unknown template and
+empty email refused, test row removed); no dialog has been clicked through by a person.
+
+**How to check it:** open the party Guests tab, Email a reminder to 2 test-safe people,
+change one word, choose Save as the new default, and Cancel before sending (or send to
+yourself); reopen the dialog and confirm it starts from your wording; then Undo the last
+save. Repeat once in a check-in rating request.
+
+**What would count as a pass:** the saved wording returns with names filled in, and Undo
+puts the original back.
+
+---
+
 ## Closed
 
 ### 2. Private HR notes have never been loaded by a non-HR viewer
