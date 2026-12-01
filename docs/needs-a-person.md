@@ -1754,6 +1754,26 @@ puts the original back.
 
 ---
 
+### 107. Party phone ordering has not been tried with a real phone
+
+**Status:** OPEN
+**Added:** 2026-12-01
+
+Checked-in employees now order on their own phone from the QR shown at check-in; the
+order waits under Ready to hand over in the Holiday shop (commit 333512b). Tested by the
+session on a throwaway store through the API only; no real phone has scanned a real QR
+and no person has clicked the screens.
+
+**How to check it:** after it deploys, on a throwaway or the real store before the party:
+check yourself in, scan the QR with your phone, order one item, watch it appear under
+Ready to hand over, press Handed over, and see your phone say it was bought. Then refund
+it and undo your check-in.
+
+**What would count as a pass:** each step shows up on the other screen within about 10
+seconds.
+
+---
+
 ## Closed
 
 ### 104. Rehire and start dates behind work anniversaries
