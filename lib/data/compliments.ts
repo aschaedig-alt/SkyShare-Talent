@@ -4,6 +4,7 @@ import { officeDayKey, startOfOfficeDay } from "@/lib/dates/display";
 import type { RecognitionView, RewardView, RosterPerson } from "@/lib/compliments/types";
 
 import { CURRENT_EMPLOYEE_WHERE } from "@/lib/data/current-employee";
+import { anniversaryAnchor } from "@/lib/data/celebration-month";
 
 type RecognitionWithRelations = {
   id: string;
@@ -134,7 +135,7 @@ export async function getUpcomingCelebrations(windowDays = 45): Promise<Celebrat
       avatarInitials: true,
       birthday: true,
       startDate: true,
-      employmentStints: { select: { startDate: true }, orderBy: { startDate: "asc" }, take: 1 }
+      employmentStints: { select: { startDate: true, endDate: true }, orderBy: { startDate: "asc" } }
     }
   });
 
@@ -158,9 +159,10 @@ export async function getUpcomingCelebrations(windowDays = 45): Promise<Celebrat
       const daysUntil = Math.round((occ.getTime() - today0.getTime()) / CELEB_DAY);
       if (daysUntil <= windowDays) out.push({ ...base, type: "birthday", date: ymd(occ), daysUntil, years: null });
     }
-    // Anniversary from the first employment stint (or hire date) — total years since
-    // originally joining, so rehires still celebrate their real service length.
-    const start = h.employmentStints[0]?.startDate ?? h.startDate;
+    // Anniversary by the 3-month rehire rule (see anniversaryAnchor): a short
+    // gap continues tenure, a longer one starts it over. This used to count
+    // from the FIRST stint, so time away counted as service.
+    const start = anniversaryAnchor(h.employmentStints, h.startDate);
     if (start) {
       const occ = nextOccurrence(start.getUTCMonth(), start.getUTCDate());
       const daysUntil = Math.round((occ.getTime() - today0.getTime()) / CELEB_DAY);

@@ -1712,6 +1712,27 @@ delete the test photos.
 
 ---
 
+### 105. A start date corrected on a profile has not been saved through the real page
+
+**Status:** OPEN
+**Added:** 2026-12-01
+
+Correcting a start date on a profile now also moves the person's current employment
+period and current role when they began on the old date (lib/employees/align-stint-start.ts,
+called from the profile save route). Checked by the session against Brode Haynie,
+Jonathan Gleisberg and Shad Guffey inside transactions that were rolled back: the first two
+moved, Shad (whose profile holds his original hire date) correctly did not, and nothing was
+left changed. NOT checked: a real save through the profile page after deploy, because that
+writes live data.
+
+**How to check it:** the next time a new hire's start date slips, change it on their
+profile, then open their role journey.
+
+**What would count as a pass:** their current role, and their work anniversary on the
+Celebrations tab, show the new date.
+
+---
+
 ### 106. Save as the new default has not been clicked through in a real dialog
 
 **Status:** OPEN
@@ -1734,6 +1755,36 @@ puts the original back.
 ---
 
 ## Closed
+
+### 104. Rehire and start dates behind work anniversaries
+
+**Status:** CLOSED 2026-12-01, by him: he gave the right date for each person. Brode
+Haynie started 2026-03-16 (his words, and what the Paycom-imported stint already said);
+his profile start and current role said 2026-03-17 and were moved to 2026-03-16 and read
+back. Undo: scripts/_gleisberg-start-a2f3bc90/brode-undo.json. Afterwards no current
+employee with a single employment period has a profile start that disagrees with it.
+**Added:** 2026-12-01
+
+Work anniversaries now follow his rehire rule (back within 3 months, tenure continues;
+longer, it starts over), so a rehire's anniversary is only as right as their stint dates.
+He confirmed all eight current rehires on 2026-12-01. Still open:
+
+- **Brode Haynie** (not a rehire). His profile start is 2026-03-17 but his employment
+  period starts 2026-03-16, and the anniversary uses the period. One of them is a day off.
+
+Resolved the same day: **Jonathan Gleisberg** returned 2026-11-30 (his words). The rehire
+round had recorded 2026-11-23 on his open stint and open role; both were moved to
+2026-11-30 and read back. Undo: scripts/_gleisberg-start-a2f3bc90/undo.json.
+And **Craig Rich**: his second stint began 2021-05-10 (his words; current stint only). His
+open stint said 2021-01-01 and was moved to 2021-05-10 and read back; his profile and
+current role already said May 10. Undo: scripts/_gleisberg-start-a2f3bc90/craig-undo.json.
+
+**How to check it:** look up Brode's start date in Paycom and correct whichever date on
+the profile is wrong.
+
+**What would count as a pass:** his profile start and employment period agree with Paycom.
+
+---
 
 ### 2. Private HR notes have never been loaded by a non-HR viewer
 

@@ -8,6 +8,7 @@ import { isCardStatus } from "@/lib/business-cards/card";
 import { normalizeTags } from "@/lib/employees/columns";
 import { ensureInitialRole } from "@/lib/data/ensure-initial-role";
 import { alignClosedStintEnd } from "@/lib/employees/align-stint-end";
+import { alignOpenStartDate } from "@/lib/employees/align-stint-start";
 import { carryPreHireTicksToHire } from "@/lib/onboarding/prehire";
 import { syncCandidateFromHire } from "@/lib/candidates/hire-lifecycle";
 import { applyPilotSupervisorDefault, followRoleData, isLeadershipRoleKey } from "@/lib/people/leadership-roles";
@@ -187,9 +188,17 @@ export async function PATCH(request: Request, context: RouteContext) {
       data.terminationDate = null;
     }
 
+    // A corrected start date carries the current employment period and current
+    // role with it when they began on the old date (see align-stint-start.ts).
+    // Read the old date first; the update below replaces it.
+    const startChanging = data.startDate !== undefined;
+    const before = startChanging ? await prisma.newHire.findUnique({ where: { id }, select: { startDate: true } }) : null;
+    const newStart = data.startDate instanceof Date ? data.startDate : null;
+
     if (empChange) {
       await prisma.$transaction(async (tx) => {
         await tx.newHire.update({ where: { id }, data });
+        if (startChanging) await alignOpenStartDate(tx, id, before?.startDate ?? null, newStart);
         if (empChange === "TERMINATED" && termDate) {
           // Close the open role + stint at the last day.
           await tx.roleAssignment.updateMany({ where: { newHireId: id, endDate: null, startDate: { lte: termDate } }, data: { endDate: termDate } });
@@ -218,7 +227,11 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ ok: true, id });
     }
 
-    const updated = await prisma.newHire.update({ where: { id }, data });
+    const updated = await prisma.$transaction(async (tx) => {
+      const u = await tx.newHire.update({ where: { id }, data });
+      if (startChanging) await alignOpenStartDate(tx, id, before?.startDate ?? null, newStart);
+      return u;
+    });
     // If this update just supplied a position + start date, seed the first
     // role-journey entry (no-op if they already have one).
     await ensureInitialRole(updated.id);
