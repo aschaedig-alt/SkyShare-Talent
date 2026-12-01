@@ -82,6 +82,8 @@ export type EmailBodyEditorProps = {
    *  there reading "Front template, unchanged" would send somebody into Front
    *  looking for a template that does not exist. */
   source?: "front" | "app";
+  /** An app email with the Just this once / Save as the new default choice under it (components/shared/TemplateSaveChoice). */
+  saveable?: boolean;
 };
 
 /**
@@ -104,7 +106,7 @@ export type EmailBodyEditorProps = {
  */
 const LINK_PREVIEW = "[&_a]:text-[#0b63ce] [&_a]:underline [&_a]:underline-offset-2 dark:[&_a]:text-[#7db3ef]";
 
-export function EmailBodyEditor({ greeting, template, edited, onChange, disabled, note, source = "front" }: EmailBodyEditorProps) {
+export function EmailBodyEditor({ greeting, template, edited, onChange, disabled, note, source = "front", saveable = false }: EmailBodyEditorProps) {
   const ref = useRef<HTMLDivElement>(null);
   const htmlRef = useRef<HTMLTextAreaElement>(null);
   const [seed, setSeed] = useState(0);
@@ -181,8 +183,18 @@ export function EmailBodyEditor({ greeting, template, edited, onChange, disabled
 
       {edited !== null ? (
         <p className="border-b border-amber-300/60 bg-amber-50 px-2.5 py-1.5 text-[11.5px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
-          This wording applies to <b>this send only</b>.
-          {source === "app"
+          {saveable ? (
+            <>
+              Edited. Choose below: <b>just this once</b>, or <b>save it as the new default</b> for next time.
+            </>
+          ) : (
+            <>
+              This wording applies to <b>this send only</b>.
+            </>
+          )}
+          {saveable
+            ? ""
+            : source === "app"
             ? " Nothing is saved, and the next send builds it fresh."
             : " The template in Front is untouched, and the next send reads it fresh."}
           {note ? <> {note}</> : null}

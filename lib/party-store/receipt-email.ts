@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { escapeHtml } from "@/lib/formatting/rich-text";
+import { getSavedTemplate } from "@/lib/email-templates/server";
+import { fillTemplate } from "@/lib/email-templates/shared";
 import { getOrientationChannelId, ORIENTATION_CHANNEL_ADDRESS } from "@/lib/front/config";
 import { sendEmail } from "@/lib/front/messages";
 import { guardDecision, type GuardMode } from "@/lib/front/send-guard";
@@ -18,7 +20,8 @@ import { formatCents } from "@/lib/party-store/shared";
 // Shape, top to bottom (the design agreed Nov 30 2026 in the front-desk samples):
 //   navy header   "SkyShare · <event>" in gold, "Merry Christmas, <first>!" in white
 //   gold rule
-//   note          editable for this send only (plain text, escaped)
+//   note          editable (plain text, escaped); "Just this once" or saved as the
+//                 new default (app email template "party-receipt-note")
 //   Yours tonight (green dot)                what came out of the box
 //   We're ordering these for you (amber)     the toOrder part of each line
 //   totals        from store credit, and credit left
@@ -55,6 +58,17 @@ export function defaultReceiptNote(firstName: string) {
 /** A typed note as email HTML: escaped, line breaks kept. */
 export function receiptNoteHtml(note: string) {
   return escapeHtml(note.trim()).replace(/\r?\n/g, "<br>");
+}
+
+/**
+ * The default note as email HTML for this person: the saved default (app email
+ * template "party-receipt-note", stored as note HTML with {{firstName}}) filled in,
+ * else the built-in. So a saved default is the default even when nobody types.
+ */
+async function defaultNoteHtmlFor(firstName: string) {
+  const saved = await getSavedTemplate("party-receipt-note");
+  if (saved?.bodyHtml.trim()) return fillTemplate(saved.bodyHtml, { firstName }, true);
+  return receiptNoteHtml(defaultReceiptNote(firstName));
 }
 
 function firstNameOf(name: string) {
@@ -194,8 +208,9 @@ export type ReceiptPreview = {
   from: string;
   firstName: string;
   subject: string;
+  /** The app's BUILT-IN note. The dialog overlays any saved default itself. */
   defaultNote: string;
-  /** The email with the default note in place. */
+  /** The email with the default note in place (the saved default when there is one). */
   html: string;
   /** The same email with RECEIPT_NOTE_MARKER where the note goes, for a live preview. */
   template: string;
@@ -220,7 +235,7 @@ export async function getReceiptPreview(orderId: string): Promise<ReceiptPreview
     firstName: r.firstName,
     subject,
     defaultNote,
-    html: template.replace(RECEIPT_NOTE_MARKER, receiptNoteHtml(defaultNote)),
+    html: template.replace(RECEIPT_NOTE_MARKER, await defaultNoteHtmlFor(r.firstName)),
     template,
     noteMarker: RECEIPT_NOTE_MARKER,
     guardMode: decision.mode,
@@ -245,10 +260,12 @@ export async function sendReceipt(input: {
   if (!r.to) throw new StoreError("No SkyShare email on file for this person.");
 
   const subject = receiptSubject();
-  const defaultNote = defaultReceiptNote(r.firstName);
+  // Left empty or untouched: the saved default note (cleaned when saved), else the built-in.
+  const defaultHtml = await defaultNoteHtmlFor(r.firstName);
   const typed = typeof input.note === "string" ? input.note.slice(0, 2000) : "";
-  const edited = Boolean(typed.trim()) && typed.trim() !== defaultNote;
-  const noteHtml = edited ? cleanEditedBody(receiptNoteHtml(typed)) : receiptNoteHtml(defaultNote);
+  const typedHtml = typed.trim() ? receiptNoteHtml(typed) : "";
+  const edited = Boolean(typedHtml) && typedHtml !== defaultHtml;
+  const noteHtml = edited ? cleanEditedBody(typedHtml) : defaultHtml;
   const html = receiptTemplate(r).replace(RECEIPT_NOTE_MARKER, noteHtml);
 
   const mode = guardDecision({ to: [r.to], subject }).mode;

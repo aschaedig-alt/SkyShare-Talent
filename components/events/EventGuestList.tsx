@@ -5,6 +5,9 @@ import Link from "next/link";
 import clsx from "clsx";
 import { Mail, RefreshCw, Undo2, Upload } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { TemplateSaveChoice, useAppTemplate } from "@/components/shared/TemplateSaveChoice";
+import { batchSizes } from "@/lib/front/batch";
+import type { SaveChoice } from "@/lib/email-templates/shared";
 import { EmailBodyEditor } from "@/components/shared/EmailBodyEditor";
 import {
   GUEST_STATUS_LABEL,
@@ -633,7 +636,7 @@ export function EventGuestList({
             if (!d) return false;
             const skipped = (d.skipped as string[] | undefined) ?? [];
             setNotice(
-              `Sent to ${d.sent as number} in BCC${(d.mode as string) !== "production" ? ` (test send: ${d.mode as string})` : ""}.${skipped.length ? ` Not sent to ${skipped.join(", ")} - no SkyShare email on file.` : ""}`
+              `Sent to ${d.sent as number} in BCC${(d.emails as number) > 1 ? ` across ${d.emails as number} emails` : ""}${(d.mode as string) !== "production" ? ` (test send: ${d.mode as string})` : ""}.${skipped.length ? ` Not sent to ${skipped.join(", ")} - no SkyShare email on file.` : ""}`
             );
             setSelected(new Set());
             setRemind(false);
@@ -668,41 +671,69 @@ function ReminderDialog({
   error: string | null;
   busy: boolean;
 }) {
-  const [subject, setSubject] = useState(`Are you coming to ${eventName}?`);
-  const [body, setBody] = useState<string | null>(null);
-  const template = useMemo(
+  // The app writes this email, so it can be saved as the default (his rule, Dec 1 2026).
+  const builtInBody = useMemo(
     () =>
       `<p>Hi everyone,</p><p>We haven't heard from you yet about ${escHtml(eventName)}${eventWhen ? `, ${escHtml(eventWhen)}` : ""}. All employees are invited and you're welcome to bring a plus one.</p><p>Could you let us know if you'll be there, and whether you're bringing a guest? Just reply to this email.</p><p>Thank you!<br />SkyShare HR</p>`,
     [eventName, eventWhen]
   );
+  const vars = useMemo(() => ({ eventName, eventWhen }), [eventName, eventWhen]);
+  const saved = useAppTemplate("party-rsvp-reminder", vars, { subject: `Are you coming to ${eventName}?`, bodyHtml: builtInBody });
+  const [subject, setSubject] = useState<string | null>(null);
+  const [body, setBody] = useState<string | null>(null);
+  const [choice, setChoice] = useState<SaveChoice>("once");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const template = saved.bodyHtml;
+  const shownSubject = subject ?? saved.subject;
   const missing = people.filter((p) => !p.email);
+  const sendable = people.length - missing.length;
+  const sizes = batchSizes(sendable);
   return (
     <Modal open onClose={onClose} busy={busy} maxWidth="max-w-2xl" title="Email a reminder">
       <div className="p-5 text-left">
         <h2 className="text-lg font-semibold text-brand-lea dark:text-slate-100">Email a reminder to {people.length} {people.length === 1 ? "person" : "people"}</h2>
         <p className="mt-1 text-xs text-brand-grey dark:text-slate-400">
-          One email from hrotasks@, with everyone in BCC, so nobody sees who else it went to. Replies come back to hrotasks@.
+          From hrotasks@, with everyone in BCC, so nobody sees who else it went to. Replies come back to hrotasks@.
+          {sizes.length > 1 ? ` Front takes at most 100 people per email, so this goes out as ${sizes.length} emails (${sizes.join(" + ")}), one after the other.` : ""}
           {missing.length ? ` ${missing.map((p) => p.name).join(", ")} ${missing.length === 1 ? "has" : "have"} no SkyShare email and will be left out.` : ""}
         </p>
         <label className="mt-3 grid gap-1 text-xs font-semibold text-brand-lea dark:text-slate-100">
           Subject
-          <input className={FIELD} value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <input className={FIELD} value={shownSubject} onChange={(e) => setSubject(e.target.value)} />
         </label>
         <div className="mt-3">
-          <EmailBodyEditor greeting="" template={template} edited={body} onChange={setBody} disabled={busy} source="app" note="Everyone gets the same message - there is no per-person greeting in a BCC email." />
+          {saved.ready ? (
+            <EmailBodyEditor greeting="" template={template} edited={body} onChange={setBody} disabled={busy} source="app"
+                saveable note="Everyone gets the same message - there is no per-person greeting in a BCC email." />
+          ) : (
+            <p className="text-xs text-brand-grey dark:text-slate-400">Loading the email…</p>
+          )}
         </div>
-        {error ? <p className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">{error}</p> : null}
+        <TemplateSaveChoice template={saved} choice={choice} onChoice={setChoice} hint="The party name and date are filled in each time." />
+        {error || saveError ? <p className="mt-3 text-sm font-medium text-red-700 dark:text-red-300">{saveError ?? error}</p> : null}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} disabled={busy} className="rounded px-3 py-2 text-sm font-semibold text-brand-grey transition hover:text-brand-lea dark:text-slate-400">
             Cancel
           </button>
           <button
             type="button"
-            disabled={busy || !subject.trim()}
-            onClick={() => void onSend(subject, body ?? template)}
+            disabled={busy || !shownSubject.trim() || !saved.ready}
+            onClick={async () => {
+              setSaveError(null);
+              const finalBody = body ?? template;
+              if (choice === "default") {
+                try {
+                  await saved.saveDefault(shownSubject, finalBody);
+                } catch (e) {
+                  setSaveError(`Not sent: the default did not save (${(e as Error).message}).`);
+                  return;
+                }
+              }
+              await onSend(shownSubject, finalBody);
+            }}
             className="rounded bg-brand-lea px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-eden hover:shadow-glow disabled:opacity-50"
           >
-            {busy ? "Sending…" : `Send to ${people.length - missing.length} in BCC`}
+            {busy ? "Sending…" : sizes.length > 1 ? `Send to ${sendable} in ${sizes.length} emails` : `Send to ${sendable} in BCC`}
           </button>
         </div>
       </div>

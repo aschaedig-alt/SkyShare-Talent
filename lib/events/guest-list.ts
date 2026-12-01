@@ -8,6 +8,7 @@ import { getOrientationChannelId, ORIENTATION_CHANNEL_ADDRESS } from "@/lib/fron
 import { sendEmail } from "@/lib/front/messages";
 import { guardDecision } from "@/lib/front/send-guard";
 import { cleanEditedBody } from "@/lib/front/sanitize-body";
+import { chunkRecipients } from "@/lib/front/batch";
 import {
   rowsToResponses,
   sheetIdFrom,
@@ -577,7 +578,7 @@ export async function sendReminder(input: {
   subject: string;
   bodyHtml: string;
   actor: string | null;
-}): Promise<{ sent: number; skipped: string[]; mode: string }> {
+}): Promise<{ sent: number; skipped: string[]; mode: string; emails: number }> {
   await assertInternalEvent(input.eventId);
   const off = await removedGuestIds(input.eventId);
   const ppl = (await people()).filter((p) => !off.has(p.id));
@@ -598,9 +599,23 @@ export async function sendReminder(input: {
   const to = [ORIENTATION_CHANNEL_ADDRESS];
   const mode = guardDecision({ to, bcc, subject }).mode;
   const channelId = await getOrientationChannelId();
-  await sendEmail(channelId, { to, bcc, subject, body, archive: false });
-  const store = await readStore(input.eventId);
-  store.reminders = [...store.reminders, { at: new Date().toISOString(), by: input.actor, count: bcc.length, subject, mode }].slice(-50);
-  await writeStore(input.eventId, store);
-  return { sent: bcc.length, skipped, mode };
+  // Front takes at most 100 recipients per message (his note, Dec 1 2026: 109 would not
+  // go). Each batch is its own email, logged on its own, so a failure part way through
+  // says exactly who has already had it.
+  const batches = chunkRecipients(bcc);
+  let sent = 0;
+  for (const [i, part] of batches.entries()) {
+    try {
+      await sendEmail(channelId, { to, bcc: part, subject, body, archive: false });
+    } catch (e) {
+      throw new Error(
+        `Email ${i + 1} of ${batches.length} did not go${sent ? ` (the first ${sent} people did get it)` : ""}: ${e instanceof Error ? e.message : "Front refused it"}`
+      );
+    }
+    sent += part.length;
+    const store = await readStore(input.eventId);
+    store.reminders = [...store.reminders, { at: new Date().toISOString(), by: input.actor, count: part.length, subject, mode }].slice(-50);
+    await writeStore(input.eventId, store);
+  }
+  return { sent, skipped, mode, emails: batches.length };
 }

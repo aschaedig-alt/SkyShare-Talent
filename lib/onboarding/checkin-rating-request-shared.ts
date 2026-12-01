@@ -164,6 +164,38 @@ export function defaultRatingBodyHtml(employeeName: string, dayMark: number): st
   );
 }
 
+// SAVED DEFAULTS (his rule, Dec 1 2026; lib/email-templates): HR can save an edited
+// subject and body as the default the next send starts from. One saved wording serves
+// every check-in, so everything per send - the person, the period, the count - is a
+// {{token}}. The link and the greeting are outside the editable body, so neither is
+// ever saved into a default. A one-person bulk email IS the single email, so it uses
+// the single template ("checkin-rating-request") on both sides.
+
+/** The words the default body uses for how long they have been here. */
+function reachedWords(dayMark: number): string {
+  const c = checkinFor(dayMark);
+  return !c.anytime && c.dayMark === 365 ? "their first year" : c.at;
+}
+
+/** {{tokens}} for the one-person email (template "checkin-rating-request"). */
+export function ratingTemplateVars(employeeName: string, dayMark: number): Record<string, string | number> {
+  const c = checkinFor(dayMark);
+  return { employeeName, checkinTitle: c.title, reached: reachedWords(dayMark), dayMark };
+}
+
+/** {{tokens}} for the several-people email (template "checkin-rating-request-bulk"). */
+export function bulkRatingTemplateVars(names: string[], dayMark: number): Record<string, string | number> {
+  const c = checkinFor(dayMark);
+  // checkinTitles ("3-month check-ins", the subject) is listed so it is tokenized whole,
+  // before "3-month check-in" could not match inside it and the count ate its "3".
+  return { names: names.join(", "), count: names.length, checkinTitle: c.title, checkinTitles: `${c.title}s`, reached: reachedWords(dayMark), dayMark };
+}
+
+/** True while text still holds a {{token}} nothing filled in - never send that. */
+export function hasUnfilledToken(text: string): boolean {
+  return /\{\{\s*[A-Za-z][A-Za-z0-9]*\s*\}\}/.test(text);
+}
+
 /**
  * The link block, appended UNDER the body and never part of the edit box: a
  * rewritten body can never drop or stale the link, and a resend with a new token

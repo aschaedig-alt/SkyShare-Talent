@@ -14,7 +14,10 @@ import {
   defaultBulkRatingSubject,
   defaultRatingBodyHtml,
   defaultRatingSubject,
+  bulkRatingTemplateVars,
+  hasUnfilledToken,
   looksLikeEmail,
+  ratingTemplateVars,
   ratingGreetingHtml,
   ratingLinkBlockHtml,
   ratingLinksBlockHtml,
@@ -25,6 +28,25 @@ import {
   type RatingRequestState,
   type RatingRequestView
 } from "@/lib/onboarding/checkin-rating-request-shared";
+import { fillTemplate, type AppTemplateId, type TemplateVars } from "@/lib/email-templates/shared";
+
+/**
+ * The wording a send starts from when nobody edited it: HR's saved default (his rule,
+ * Dec 1 2026), filled in for this send, else the app's built-in. A saved default that
+ * still holds a {{token}} after filling falls back to the built-in rather than send it.
+ */
+async function startingWording(id: AppTemplateId, vars: TemplateVars, builtIn: { subject: string; bodyHtml: string }): Promise<{ subject: string; bodyHtml: string }> {
+  // Loaded here, not at the top: the store is "server-only", and the read-only scripts
+  // that import this file for its readers run outside Next.
+  const saved = await import("@/lib/email-templates/server").then((m) => m.getSavedTemplate(id)).catch(() => null);
+  if (!saved) return builtIn;
+  const subject = saved.subject ? fillTemplate(saved.subject, vars) : builtIn.subject;
+  const bodyHtml = fillTemplate(saved.bodyHtml, vars, true);
+  return {
+    subject: hasUnfilledToken(subject) ? builtIn.subject : subject,
+    bodyHtml: hasUnfilledToken(bodyHtml) ? builtIn.bodyHtml : bodyHtml
+  };
+}
 
 // The no-login check-in rating link: storage, token checks, and the send. Feedback
 // cmwcq16o7; the client-safe half (types, email wording) is
@@ -574,9 +596,13 @@ export async function sendRatingRequest(input: SendRatingRequestInput): Promise<
   const token = reuse ? prev.token : newToken();
   const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + RATING_LINK_DAYS * DAY_MS).toISOString();
-  const subject = input.subject?.replace(/\s+/g, " ").trim().slice(0, 200) || defaultRatingSubject(hire.name, checkin.dayMark);
+  const start = await startingWording("checkin-rating-request", ratingTemplateVars(hire.name, checkin.dayMark), {
+    subject: defaultRatingSubject(hire.name, checkin.dayMark),
+    bodyHtml: defaultRatingBodyHtml(hire.name, checkin.dayMark)
+  });
+  const subject = input.subject?.replace(/\s+/g, " ").trim().slice(0, 200) || start.subject;
   const edited = Boolean(input.bodyHtml && input.bodyHtml.trim());
-  const body = edited ? cleanEditedBody(input.bodyHtml as string) : defaultRatingBodyHtml(hire.name, checkin.dayMark);
+  const body = edited ? cleanEditedBody(input.bodyHtml as string) : start.bodyHtml;
 
   const guard = guardDecision({ to: [to], cc: CC, subject });
   let channelId: string;
@@ -846,9 +872,20 @@ export async function sendBulkRatingRequests(
   const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + RATING_LINK_DAYS * DAY_MS).toISOString();
   const names = people.map((p) => p.name);
-  const subject = input.subject?.replace(/\s+/g, " ").trim().slice(0, 200) || defaultBulkRatingSubject(names, checkin.dayMark);
+  // One person = the single email, so it starts from the single email's saved default.
+  const start =
+    names.length === 1
+      ? await startingWording("checkin-rating-request", ratingTemplateVars(names[0], checkin.dayMark), {
+          subject: defaultRatingSubject(names[0], checkin.dayMark),
+          bodyHtml: defaultRatingBodyHtml(names[0], checkin.dayMark)
+        })
+      : await startingWording("checkin-rating-request-bulk", bulkRatingTemplateVars(names, checkin.dayMark), {
+          subject: defaultBulkRatingSubject(names, checkin.dayMark),
+          bodyHtml: defaultBulkRatingBodyHtml(names, checkin.dayMark)
+        });
+  const subject = input.subject?.replace(/\s+/g, " ").trim().slice(0, 200) || start.subject;
   const edited = Boolean(input.bodyHtml && input.bodyHtml.trim());
-  const body = edited ? cleanEditedBody(input.bodyHtml as string) : defaultBulkRatingBodyHtml(names, checkin.dayMark);
+  const body = edited ? cleanEditedBody(input.bodyHtml as string) : start.bodyHtml;
   const guard = guardDecision({ to: [to], cc: CC, subject });
   const tokens = people.map(() => newToken());
 

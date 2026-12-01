@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { CURRENT_EMPLOYEE_WHERE } from "@/lib/data/current-employee";
+import { getSavedTemplate } from "@/lib/email-templates/server";
 import { escapeHtml } from "@/lib/formatting/rich-text";
 import { getOrientationChannelId } from "@/lib/front/config";
 import { sendEmail } from "@/lib/front/messages";
@@ -25,6 +26,11 @@ import { formatCents, partyStoreLinkPath } from "@/lib/party-store/shared";
 // The body is the app's own wording (there is no Front template for this), and
 // an edit replaces only the middle, so one edited body is safe across a batch:
 // nobody gets somebody else's name, balance or link.
+//
+// The subject and body can be saved as the new default from the dialog (app email
+// template "party-store-credit", lib/email-templates). The body holds no per-person
+// values, so nothing is tokenized. A send with no edited body uses the saved
+// default first, then the built-in wording below.
 //
 // Every send goes through lib/front/messages.ts sendEmail, so the send guard
 // applies: outside production each email is redirected to FRONT_TEST_INBOX (or
@@ -138,9 +144,11 @@ export async function sendCreditEmails(input: {
   const ids = [...new Set(input.newHireIds)];
   if (!ids.length) throw new StoreError("Pick who to email.");
   if (ids.length > EMAIL_BATCH_MAX) throw new StoreError(`At most ${EMAIL_BATCH_MAX} at a time.`);
-  const subject = input.subject.replace(/\s+/g, " ").trim().slice(0, 200) || defaultCreditSubject();
+  const saved = await getSavedTemplate("party-store-credit");
+  const subject = input.subject.replace(/\s+/g, " ").trim().slice(0, 200) || saved?.subject || defaultCreditSubject();
   const edited = Boolean(input.editedBodyHtml && input.editedBodyHtml.trim());
-  const body = edited ? cleanEditedBody(input.editedBodyHtml as string) : defaultCreditBodyHtml();
+  // Untouched: the saved default (cleaned when it was saved), else the built-in.
+  const body = edited ? cleanEditedBody(input.editedBodyHtml as string) : saved?.bodyHtml || defaultCreditBodyHtml();
 
   const summary = await getStoreSummary(input.storeId);
   if (!summary) throw new StoreError("That store no longer exists.", 404);

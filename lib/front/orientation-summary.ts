@@ -5,6 +5,8 @@ import { ordinalDayLabel } from "@/lib/dates/ordinal";
 import { describeOffNormal, placeLine, resolveSessionPlace } from "@/lib/orientation/places";
 import { nameList } from "./orientation-email";
 import { cleanEditedBody } from "./sanitize-body";
+import { fillTemplate, type TemplateVars } from "@/lib/email-templates/shared";
+import { getSavedTemplate } from "@/lib/email-templates/server";
 
 // The ONE internal email about a session, replacing the standing list being cc'd
 // on every single per-hire email.
@@ -18,6 +20,25 @@ import { cleanEditedBody } from "./sanitize-body";
 //
 // If HR later wants to own this wording, the right move is to create a Front
 // template for it and switch this to fetchTemplate, exactly like the other three.
+//
+// SAVE AS THE NEW DEFAULT (his rule, Dec 1 2026; the store is lib/email-templates).
+// The app writes this email, so an edit can be saved as the default the next
+// summary starts from. But most of the body is GENERATED per session, and a default
+// that froze one session's attendee list into every later summary would tell the
+// internal list the wrong people are coming. So the body has two parts:
+//   - the WORDING (the opening line and the closing paragraph) is saveable, with the
+//     per-session values kept as {{sessionDay}}, {{sessionTime}} and {{place}};
+//   - the GENERATED BLOCK (different-than-normal, the count, the attendee list) is
+//     never saved. The wording holds the {{attendeeBlock}} marker where it goes and
+//     every summary rebuilds the block from the session. In the edit box the block
+//     is wrapped in <div data-summary-block="attendees"> so the dialog can cut it
+//     back to the marker when somebody saves their wording.
+// The subject is not editable and is not saved (it carries the count).
+
+/** Where the generated part sits inside the saveable wording. The dialog in
+    components/orientation/OrientationEmailPanel.tsx uses the same two strings. */
+export const SUMMARY_BLOCK_TOKEN = "{{attendeeBlock}}";
+export const SUMMARY_BLOCK_ATTR = "data-summary-block";
 
 export type SummaryAttendee = {
   name: string;
@@ -39,6 +60,12 @@ export type OrientationSummaryPreview = {
   warnings: string[];
   /** Different than normal, in the shared wording (lib/orientation/places.ts). */
   offNormal: string[];
+  /** For the save-as-default control: this session's values for the wording's
+      tokens, the app's built-in wording filled with them (block marker still in
+      it), and the generated block, wrapped, exactly as it sits in bodyHtml. */
+  wordingVars: { sessionDay: string; sessionTime: string; place: string };
+  builtInWordingHtml: string;
+  generatedBlockHtml: string;
 };
 
 /**
@@ -49,7 +76,7 @@ export type OrientationSummaryPreview = {
  * it.
  */
 export const EDITED_SUMMARY_WARNING =
-  "EDITED FOR THIS SEND — the summary below was changed by hand. The change applies to this send only; nothing is saved, and the next summary is built fresh from the session.";
+  "Edited for this send: the summary below was changed by hand. Unless the wording was saved as the new default, the change applies to this send only. The attendee list is always rebuilt from the session.";
 
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
@@ -65,6 +92,19 @@ function line(inner: string): string {
 }
 
 const BREAK = `<div><br /></div>`;
+
+/** The app's own wording, before anybody saves a default. Per-session values are
+    tokens; the generated block goes where SUMMARY_BLOCK_TOKEN is. */
+const BUILT_IN_WORDING = [
+  line(`New Hire Orientation is on <b>{{sessionDay}}</b>, {{sessionTime}}, at {{place}}.`),
+  BREAK,
+  SUMMARY_BLOCK_TOKEN,
+  BREAK,
+  line(
+    `Each new hire has been sent the invitation directly, and their supervisors have been notified separately. ` +
+      `This is the one summary for the session &mdash; you are no longer copied on every individual email.`
+  )
+].join("");
 
 export async function buildOrientationSummaryEmail(input: {
   sessionDate: string;
@@ -85,7 +125,8 @@ export async function buildOrientationSummaryEmail(input: {
    * rather than fetched from Front, so it was left out of the Aug 31 work rather
    * than bolted on badly (the roadmap recorded the gap). It replaces the WHOLE
    * body, because unlike the per-hire emails there is no per-recipient greeting
-   * to protect — one email goes to the whole internal list. Nothing is stored.
+   * to protect — one email goes to the whole internal list. Nothing is stored
+   * here; saving the WORDING as the default is the dialog's separate step.
    * Manual sends only: nothing unattended sends this email.
    */
   bodyOverride?: string | null;
@@ -156,19 +197,35 @@ export async function buildOrientationSummaryEmail(input: {
     address: input.address
   });
 
-  const built = [
-    line(`New Hire Orientation is on <b>${esc(day)}</b>, ${esc(when)}, at ${esc(placeLine(place))}.`),
-    ...(offNormal.length ? [BREAK, line(`<b>Different than normal:</b> ${esc(offNormal.join(" "))}`)] : []),
-    BREAK,
-    line(`<b>${count} attending:</b>`),
-    `<div style="line-height: 1.5;" dir="ltr"><span style="font-family: Verdana, sans-serif;">` +
-      `<span style="background-color: transparent; font-size: 9pt;"><ul>${rows}</ul></span></span></div>`,
-    BREAK,
-    line(
-      `Each new hire has been sent the invitation directly, and their supervisors have been notified separately. ` +
-        `This is the one summary for the session &mdash; you are no longer copied on every individual email.`
-    )
-  ].join("");
+  // The generated block: rebuilt from the session every time, never saved.
+  const generatedBlockHtml =
+    `<div ${SUMMARY_BLOCK_ATTR}="attendees">` +
+    [
+      ...(offNormal.length ? [line(`<b>Different than normal:</b> ${esc(offNormal.join(" "))}`), BREAK] : []),
+      line(`<b>${count} attending:</b>`),
+      `<div style="line-height: 1.5;" dir="ltr"><span style="font-family: Verdana, sans-serif;">` +
+        `<span style="background-color: transparent; font-size: 9pt;"><ul>${rows}</ul></span></span></div>`
+    ].join("") +
+    `</div>`;
+
+  // The wording: the saved default if there is one, else the app's own. A saved
+  // default without exactly one block marker would send a summary with no
+  // attendees (or two lists), so it is not used and the sender is told.
+  const wordingVars = { sessionDay: day, sessionTime: when, place: placeLine(place) };
+  const vars: TemplateVars = wordingVars;
+  const builtInWordingHtml = fillTemplate(BUILT_IN_WORDING, vars, true);
+  let wordingHtml = builtInWordingHtml;
+  const saved = await getSavedTemplate("orientation-summary");
+  if (saved) {
+    if (saved.bodyHtml.split(SUMMARY_BLOCK_TOKEN).length === 2) {
+      wordingHtml = fillTemplate(saved.bodyHtml, vars, true);
+    } else {
+      warnings.push(
+        "The saved default wording has lost its place for the attendee list, so the app's original wording is used. Edit it and save it as the default again."
+      );
+    }
+  }
+  const built = wordingHtml.replace(SUMMARY_BLOCK_TOKEN, () => generatedBlockHtml);
 
   // The per-send edit. The warning goes FIRST, for the same reason as in the
   // attendee builder: everything else in the list describes the body the app
@@ -183,7 +240,10 @@ export async function buildOrientationSummaryEmail(input: {
     bodyHtml: built,
     bodyEdited: edited,
     warnings,
-    offNormal
+    offNormal,
+    wordingVars,
+    builtInWordingHtml,
+    generatedBlockHtml
   };
 }
 

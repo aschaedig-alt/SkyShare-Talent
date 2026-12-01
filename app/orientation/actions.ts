@@ -338,6 +338,11 @@ export type OrientationSummaryResult = {
   warnings?: string[];
   /** Different than normal, in the shared wording. */
   offNormal?: string[];
+  /** For "Save as the new default": only the wording is saveable, never the
+      generated attendee block (lib/front/orientation-summary.ts says why). */
+  wordingVars?: { sessionDay: string; sessionTime: string; place: string };
+  builtInWordingHtml?: string;
+  generatedBlockHtml?: string;
   /** How many attendees the preview was built from. Handed back on send, so an
       EDITED body cannot go out naming a list that has changed underneath it. */
   attendeeCount?: number;
@@ -415,6 +420,9 @@ export async function previewOrientationSummary(sessionId: string): Promise<Orie
       bodyHtml: preview.bodyHtml,
       warnings: preview.warnings,
       offNormal: preview.offNormal,
+      wordingVars: preview.wordingVars,
+      builtInWordingHtml: preview.builtInWordingHtml,
+      generatedBlockHtml: preview.generatedBlockHtml,
       attendeeCount: input.attendees.length,
       alreadySent: record
         ? { sentAt: record.sentAt, to: record.to, attendeeCount: record.attendeeCount, edited: record.edited }

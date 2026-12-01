@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { clsx } from "clsx";
 import { Modal } from "@/components/ui/Modal";
 import { EmailBodyEditor } from "@/components/shared/EmailBodyEditor";
+import { TemplateSaveChoice, useAppTemplate } from "@/components/shared/TemplateSaveChoice";
+import type { SaveChoice } from "@/lib/email-templates/shared";
 import { formatMomentDateShort } from "@/lib/dates/display";
 import {
   RATING_LINK_DAYS,
@@ -14,6 +16,7 @@ import {
   groupMembers,
   looksLikeEmail,
   ratingGreetingHtml,
+  ratingTemplateVars,
   type RatingRecipientOption,
   type RatingRequestView
 } from "@/lib/onboarding/checkin-rating-request-shared";
@@ -62,7 +65,17 @@ export function CheckinRatingRequestDialog({
   const [pick, setPick] = useState<string>("");
   const [otherName, setOtherName] = useState("");
   const [otherEmail, setOtherEmail] = useState("");
-  const [subject, setSubject] = useState(defaultRatingSubject(hireName, checkin.dayMark));
+  // The app writes this email, so it can be saved as the default (his rule, Dec 1 2026).
+  // The name and the period are {{tokens}}; the link sits under the body, never in it.
+  const vars = useMemo(() => ratingTemplateVars(hireName, checkin.dayMark), [hireName, checkin.dayMark]);
+  const builtIn = useMemo(
+    () => ({ subject: defaultRatingSubject(hireName, checkin.dayMark), bodyHtml: defaultRatingBodyHtml(hireName, checkin.dayMark) }),
+    [hireName, checkin.dayMark]
+  );
+  const saved = useAppTemplate("checkin-rating-request", vars, builtIn);
+  const [choice, setChoice] = useState<SaveChoice>("once");
+  const [editedSubject, setSubject] = useState<string | null>(null);
+  const subject = editedSubject ?? saved.subject;
   const [body, setBody] = useState<string | null>(null);
   const reusable = request?.state === "PENDING" || request?.state === "EXPIRED";
   const [linkMode, setLinkMode] = useState<"same" | "new">(reusable ? "same" : "new");
@@ -114,7 +127,7 @@ export function CheckinRatingRequestDialog({
   const sameAsMain = Boolean(current && current.to.toLowerCase() === toEmail.toLowerCase());
   const canKeep = !both && Boolean(current && OPEN_STATES.has(current.state) && toEmail && !sameAsMain);
   const additional = canKeep && keepExisting;
-  const canSend = !closed && !recipients?.leftReason && looksLikeEmail(toEmail) && (!both || Boolean(second));
+  const canSend = saved.ready && Boolean(subject.trim()) && !closed && !recipients?.leftReason && looksLikeEmail(toEmail) && (!both || Boolean(second));
 
   async function call(payload: Record<string, unknown>): Promise<{ request?: RatingRequestView; warnings?: string[] }> {
     const res = await fetch("/api/onboarding/checkin-rating-requests", {
@@ -151,7 +164,19 @@ export function CheckinRatingRequestDialog({
     }
   }
 
-  const send = () => {
+  const send = async () => {
+    setError(null);
+    if (choice === "default") {
+      // Saved first; if the default does not save, nothing sends.
+      setBusy(true);
+      try {
+        await saved.saveDefault(subject, body ?? saved.bodyHtml);
+      } catch (e) {
+        setBusy(false);
+        return setError(`Not sent: the default did not save (${(e as Error).message}).`);
+      }
+      setBusy(false);
+    }
     const base = { action: "send", subject, body };
     if (both && second) {
       // The first supervisor gets the main link (a resend when it is theirs already); the second gets their own beside it.
@@ -322,20 +347,31 @@ export function CheckinRatingRequestDialog({
             </label>
 
             <div className="mt-3">
-              <EmailBodyEditor
-                greeting={ratingGreetingHtml(toName)}
-                template={defaultRatingBodyHtml(hireName, checkin.dayMark)}
-                edited={body}
-                onChange={setBody}
-                disabled={busy}
-                source="app"
-                note="The rating link is added under this message when it sends, so editing the wording cannot lose it."
-              />
+              {saved.ready ? (
+                <EmailBodyEditor
+                  greeting={ratingGreetingHtml(toName)}
+                  template={saved.bodyHtml}
+                  edited={body}
+                  onChange={setBody}
+                  disabled={busy}
+                  source="app"
+                saveable
+                  note="The rating link is added under this message when it sends, so editing the wording cannot lose it."
+                />
+              ) : (
+                <p className="text-xs text-brand-grey dark:text-slate-400">Loading the email…</p>
+              )}
               <p className="mt-1.5 text-xs text-brand-grey dark:text-slate-400">
                 Added under the message: <span className="font-semibold text-brand-lea underline dark:text-slate-100">Rate {hireName}: {checkin.title}</span>{" "}
                 and the date it stops working. hrotasks@ is copied, as on the other sends.
               </p>
             </div>
+            <TemplateSaveChoice
+              template={saved}
+              choice={choice}
+              onChoice={setChoice}
+              hint="The person's name and the check-in are filled in each time; the greeting and the link are never part of it."
+            />
           </>
         ) : null}
 

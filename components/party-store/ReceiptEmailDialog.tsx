@@ -5,6 +5,8 @@ import { clsx } from "clsx";
 import { Mail } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { R } from "@/components/reports/report-ui";
+import { TemplateSaveChoice, useAppTemplate } from "@/components/shared/TemplateSaveChoice";
+import type { SaveChoice } from "@/lib/email-templates/shared";
 
 // The receipt email for one order (lib/party-store/receipt-email.ts). It shows the
 // email exactly as the server would send it, with the note editable for this send
@@ -38,6 +40,18 @@ function noteHtml(note: string) {
     .replace(/\r?\n/g, "<br>");
 }
 
+/** The reverse, for the textarea: a saved note is stored as note HTML. */
+function noteText(html: string) {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
 export function ReceiptEmailDialog({
   orderId,
   onClose,
@@ -49,7 +63,15 @@ export function ReceiptEmailDialog({
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  // null = not typed in: the note shows the saved default (or the built-in) once ready.
+  const [typedNote, setTypedNote] = useState<string | null>(null);
+  const [choice, setChoice] = useState<SaveChoice>("once");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // The app writes this note, so it can be saved as the default (his rule, Dec 1 2026).
+  // Stored as note HTML with {{firstName}}; the subject is fixed, so it has none.
+  const vars = useMemo(() => ({ firstName: preview?.firstName ?? "" }), [preview?.firstName]);
+  const saved = useAppTemplate("party-receipt-note", vars, { subject: null, bodyHtml: preview ? noteHtml(preview.defaultNote) : "" });
+  const note = typedNote ?? noteText(saved.bodyHtml);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -58,7 +80,9 @@ export function ReceiptEmailDialog({
   useEffect(() => {
     setPreview(null);
     setLoadError(null);
-    setNote("");
+    setTypedNote(null);
+    setChoice("once");
+    setSaveError(null);
     setResult(null);
     if (!orderId) return;
     let live = true;
@@ -67,10 +91,7 @@ export function ReceiptEmailDialog({
         const data = await res.json().catch(() => ({}));
         if (!live) return;
         if (!res.ok) setLoadError(typeof data.message === "string" ? data.message : "Could not load the receipt.");
-        else {
-          setPreview(data as Preview);
-          setNote((data as Preview).defaultNote);
-        }
+        else setPreview(data as Preview);
       })
       .catch(() => live && setLoadError("Could not load the receipt."));
     return () => {
@@ -80,9 +101,10 @@ export function ReceiptEmailDialog({
 
   const html = useMemo(() => {
     if (!preview) return "";
-    const body = preview.template.replace(preview.noteMarker, noteHtml(note.trim() ? note : preview.defaultNote));
+    // An empty note sends the default, as the server does.
+    const body = preview.template.replace(preview.noteMarker, note.trim() ? noteHtml(note) : saved.bodyHtml);
     return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#ffffff;">${body}</body></html>`;
-  }, [preview, note]);
+  }, [preview, note, saved.bodyHtml]);
 
   // Grow the frame to the email's height, so the dialog's overlay is the only scroll.
   const fit = useCallback(() => {
@@ -95,8 +117,19 @@ export function ReceiptEmailDialog({
   };
 
   const send = async () => {
-    if (!orderId || !preview || !preview.canSend) return;
+    if (!orderId || !preview || !preview.canSend || !saved.ready) return;
+    setSaveError(null);
     setSending(true);
+    if (choice === "default") {
+      // Save first; if the default does not save, nothing is sent.
+      try {
+        await saved.saveDefault(null, note.trim() ? noteHtml(note) : saved.bodyHtml);
+      } catch (e) {
+        setSaveError(`Not sent: the default did not save (${(e as Error).message}).`);
+        setSending(false);
+        return;
+      }
+    }
     try {
       const res = await fetch(`/api/events/store/orders/${encodeURIComponent(orderId)}/receipt`, {
         method: "POST",
@@ -149,16 +182,21 @@ export function ReceiptEmailDialog({
           {preview.reason ? <p className={clsx(R.note, "text-amber-800 dark:text-amber-300")}>{preview.reason}</p> : null}
 
           <label className="mt-3 grid gap-1">
-            <span className={R.labelPlain}>Your note (changes this email only)</span>
+            <span className={R.labelPlain}>Your note</span>
             <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
+              value={saved.ready ? note : ""}
+              placeholder={saved.ready ? undefined : "Loading the note…"}
+              onChange={(e) => setTypedNote(e.target.value)}
               rows={3}
               maxLength={2000}
-              disabled={Boolean(result?.ok)}
+              disabled={Boolean(result?.ok) || !saved.ready}
               className={clsx(R.input, "text-sm font-normal")}
             />
           </label>
+          {!result?.ok ? (
+            <TemplateSaveChoice template={saved} choice={choice} onChoice={setChoice} hint="The first name is filled in for each person." />
+          ) : null}
+          {saveError ? <p className={clsx(R.note, "text-red-700 dark:text-red-300")}>{saveError}</p> : null}
 
           <p className={clsx(R.labelPlain, "mt-4")}>The email as it lands</p>
           <iframe
@@ -183,7 +221,7 @@ export function ReceiptEmailDialog({
           {result?.ok ? "Close" : "Cancel"}
         </Button>
         {preview && !result?.ok ? (
-          <Button variant="gold" onClick={send} disabled={!preview.canSend || sending}>
+          <Button variant="gold" onClick={send} disabled={!preview.canSend || sending || !saved.ready}>
             <Mail className="h-4 w-4" /> {sending ? "Sending…" : `Send to ${preview.firstName}`}
           </Button>
         ) : null}

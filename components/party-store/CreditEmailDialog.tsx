@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Input, Modal } from "@/components/ui";
 import { EmailBodyEditor } from "@/components/shared/EmailBodyEditor";
+import { TemplateSaveChoice, useAppTemplate } from "@/components/shared/TemplateSaveChoice";
+import type { SaveChoice } from "@/lib/email-templates/shared";
 import { formatCents } from "@/lib/party-store/shared";
+
+// The body holds no per-person values (the greeting and the credit block are added
+// per person on the server), so there is nothing to turn into {{tokens}}.
+const NO_VARS = {};
 
 // Email each chosen employee their leftover credit and personal pre-order link.
 //
@@ -50,8 +56,14 @@ export function CreditEmailDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [includeEmailed, setIncludeEmailed] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [subject, setSubject] = useState("");
+  // null = not typed in: shown from the saved default (or the built-in) once ready.
+  const [subjectTyped, setSubjectTyped] = useState<string | null>(null);
   const [edited, setEdited] = useState<string | null>(null);
+  const [choice, setChoice] = useState<SaveChoice>("once");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // The app writes this email, so it can be saved as the default (his rule, Dec 1 2026).
+  const template = useAppTemplate("party-store-credit", NO_VARS, { subject: plan?.subject ?? "", bodyHtml: plan?.bodyHtml ?? "" });
+  const subject = subjectTyped ?? template.subject;
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [results, setResults] = useState<Result[] | null>(null);
@@ -64,6 +76,9 @@ export function CreditEmailDialog({
     setResults(null);
     setProgress(null);
     setEdited(null);
+    setSubjectTyped(null);
+    setChoice("once");
+    setSaveError(null);
     void fetch(`/api/events/store/${storeId}/email`, { cache: "no-store" })
       .then(async (res) => {
         const data = (await res.json().catch(() => ({}))) as Plan & { message?: string };
@@ -73,7 +88,6 @@ export function CreditEmailDialog({
           return;
         }
         setPlan(data);
-        setSubject(data.subject);
       })
       .catch(() => live && setLoadError("Could not load the send list."));
     return () => {
@@ -96,7 +110,7 @@ export function CreditEmailDialog({
   }, [eligible]);
 
   const chosen = eligible.filter((r) => picked.has(r.newHireId));
-  const canSend = plan && plan.guardMode !== "blocked" && chosen.length > 0 && !sending && subject.trim();
+  const canSend = plan && template.ready && plan.guardMode !== "blocked" && chosen.length > 0 && !sending && subject.trim();
 
   function toggle(id: string) {
     setPicked((cur) => {
@@ -114,6 +128,17 @@ export function CreditEmailDialog({
         ? `${chosen.length} real employee${chosen.length === 1 ? "" : "s"}`
         : `the test inbox (${plan.testInbox}) — ${chosen.length} email${chosen.length === 1 ? "" : "s"}, as this is not production`;
     if (!window.confirm(`Send the store credit email to ${where}? Sent email can't be taken back.`)) return;
+
+    setSaveError(null);
+    if (choice === "default") {
+      // Save first; if the default does not save, nothing is sent.
+      try {
+        await template.saveDefault(subject, edited ?? template.bodyHtml);
+      } catch (e) {
+        setSaveError(`Not sent: the default did not save (${(e as Error).message}).`);
+        return;
+      }
+    }
 
     setSending(true);
     const all: Result[] = [];
@@ -194,7 +219,7 @@ export function CreditEmailDialog({
             {/* Who */}
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-grey dark:text-slate-400">
+                <p className="text-xs font-semibold text-brand-grey dark:text-slate-400">
                   Send to · {chosen.length} of {eligible.length} picked
                 </p>
                 <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -251,33 +276,41 @@ export function CreditEmailDialog({
 
             {/* What */}
             <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-grey dark:text-slate-400">Subject</span>
-              <Input className="mt-1" value={subject} onChange={(e) => setSubject(e.target.value)} />
+              <span className="text-xs font-semibold text-brand-grey dark:text-slate-400">Subject</span>
+              <Input className="mt-1" value={subject} disabled={!template.ready} onChange={(e) => setSubjectTyped(e.target.value)} />
             </label>
             {plan.preview ? (
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-grey dark:text-slate-400">
+                <p className="mb-1 text-xs font-semibold text-brand-grey dark:text-slate-400">
                   Email · shown for {plan.preview.name}
                 </p>
-                <EmailBodyEditor
-                  greeting={plan.preview.greetingHtml}
-                  template={plan.bodyHtml}
-                  edited={edited}
-                  onChange={setEdited}
-                  disabled={sending}
-                  source="app"
-                />
+                {template.ready ? (
+                  <EmailBodyEditor
+                    greeting={plan.preview.greetingHtml}
+                    template={template.bodyHtml}
+                    edited={edited}
+                    onChange={setEdited}
+                    disabled={sending}
+                    source="app"
+                saveable
+                  />
+                ) : (
+                  <p className="text-xs text-brand-grey dark:text-slate-400">Loading the email…</p>
+                )}
                 <div
                   title="Written per person: their own credit and link"
                   className="border-l-[3px] border-brand-lea/20 bg-white px-3 pb-3 text-left text-[12.5px] text-brand-black dark:border-white/20 dark:bg-brand-field dark:text-slate-200 [&_a]:text-[#0b63ce] [&_a]:underline"
                   dangerouslySetInnerHTML={{ __html: plan.preview.creditHtml }}
                 />
-                <p className="mt-1 text-[11px] text-brand-grey dark:text-slate-400">
-                  The greeting, the credit amount and the link are filled in for each person. Edits to the middle apply to
-                  this send only.
-                </p>
+                <TemplateSaveChoice
+                  template={template}
+                  choice={choice}
+                  onChoice={setChoice}
+                  hint="The greeting, the credit amount and the link are filled in for each person."
+                />
               </div>
             ) : null}
+            {saveError ? <p className="text-sm font-medium text-red-700 dark:text-red-300">{saveError}</p> : null}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               {progress ? <span className="text-sm text-brand-grey dark:text-slate-400">{progress}</span> : null}

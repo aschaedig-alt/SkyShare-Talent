@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { clsx } from "clsx";
 import { Clock } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { EmailBodyEditor } from "@/components/shared/EmailBodyEditor";
+import { TemplateSaveChoice, useAppTemplate } from "@/components/shared/TemplateSaveChoice";
+import type { SaveChoice } from "@/lib/email-templates/shared";
 import { AUDIENCE_LABEL, ORIENTATION_TEMPLATE_META, type OrientationTemplateKey, type OrientationTemplateMeta } from "@/lib/orientation/email-templates-meta";
 import { frontConversationUrl } from "@/lib/front/links";
 import {
@@ -1337,7 +1339,33 @@ function InternalSummary({ sessionId, refreshKey }: { sessionId: string; refresh
  * because the attendee count it was built from is handed back on send: an edited
  * body is frozen text, and the server refuses to send it if the list has changed
  * since — otherwise the internal list would be told the wrong people are coming.
+ *
+ * "Just this once" or "Save as the new default" (his rule, Dec 1 2026). Only the
+ * WORDING around the attendee block is saveable; the block itself (different than
+ * normal, the count, the list) is rebuilt from each session and never saved, so a
+ * default cannot freeze one session's attendees into later summaries. The why is
+ * at the top of lib/front/orientation-summary.ts; these two strings match it.
  */
+const SUMMARY_BLOCK_TOKEN = "{{attendeeBlock}}";
+const SUMMARY_BLOCK_ATTR = "data-summary-block";
+
+/** The edited body with its generated block cut back to the marker, ready to save
+    as the default. Null when the block is gone (or doubled), because a default with
+    no place for the list would send summaries naming nobody. listEdited says
+    whether the sender changed anything inside the block: that part goes on this
+    email only. */
+function summaryWordingFrom(html: string, generatedBlockHtml: string): { wording: string | null; listEdited: boolean } {
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  const blocks = box.content.querySelectorAll(`[${SUMMARY_BLOCK_ATTR}]`);
+  if (blocks.length !== 1) return { wording: null, listEdited: false };
+  const ref = document.createElement("template");
+  ref.innerHTML = generatedBlockHtml;
+  const listEdited = blocks[0].innerHTML !== (ref.content.firstElementChild?.innerHTML ?? "");
+  blocks[0].replaceWith(document.createTextNode(SUMMARY_BLOCK_TOKEN));
+  return { wording: box.innerHTML, listEdited };
+}
+
 function SummaryDialog({
   sessionId,
   onClose,
@@ -1354,6 +1382,19 @@ function SummaryDialog({
   // Null until the body is touched, and null is sent as null — the server then
   // rebuilds from the session, so an untouched send is the same send as before.
   const [body, setBody] = useState<string | null>(null);
+  const [choice, setChoice] = useState<SaveChoice>("once");
+
+  // The wording to start from: the saved default (filled for this session) or the
+  // app's own, with this session's generated block put where its marker is. The
+  // server composes an untouched send the same way, so what is shown is what goes.
+  const wordingVars = useMemo(() => state?.wordingVars ?? {}, [state]);
+  const saved = useAppTemplate("orientation-summary", wordingVars, { subject: null, bodyHtml: state?.builtInWordingHtml ?? "" });
+  const wording = saved.bodyHtml;
+  const template = useMemo(() => {
+    if (!state?.ok) return "";
+    if (!state.generatedBlockHtml || wording.split(SUMMARY_BLOCK_TOKEN).length !== 2) return state.bodyHtml ?? "";
+    return wording.replace(SUMMARY_BLOCK_TOKEN, () => state.generatedBlockHtml ?? "");
+  }, [state, wording]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1374,12 +1415,42 @@ function SummaryDialog({
   async function doSend() {
     if (!state?.ok) return;
     const who = state.to?.join(", ") ?? "the summary list";
-    const editedNote = body !== null ? "\n\nThe body has been EDITED — this is not the summary the app wrote." : "";
-    if (!confirm(`Send the session summary to ${who}?${editedNote}\n\nOne email, naming everyone attending. This cannot be undone.`)) {
+    setError(null);
+
+    // Save as the new default: only when something was edited (an untouched body
+    // is already the default), and only the wording around the attendee block.
+    let newDefault: string | null = null;
+    let listNote = "";
+    if (choice === "default" && body !== null) {
+      const cut = summaryWordingFrom(body, state.generatedBlockHtml ?? "");
+      if (!cut.wording) {
+        setError(
+          "Not sent. The attendee list is no longer in the email as one piece, so this wording cannot become the default: every summary needs its list. Revert to the template, or choose Just this once."
+        );
+        return;
+      }
+      newDefault = cut.wording;
+      if (cut.listEdited) {
+        listNote =
+          "\n\nYour changes inside the attendee list go out on this email only. The default keeps the wording around it; the list is rebuilt from each session.";
+      }
+    }
+
+    const editedNote = body !== null ? "\n\nThe body has been edited, so this is not the summary the app wrote." : "";
+    const saveNote = newDefault ? "\n\nThe wording will also be saved as the new default for later summaries." : "";
+    if (!confirm(`Send the session summary to ${who}?${editedNote}${saveNote}${listNote}\n\nOne email, naming everyone attending. This cannot be undone.`)) {
       return;
     }
     setSending(true);
-    setError(null);
+    if (newDefault) {
+      try {
+        await saved.saveDefault(null, newDefault);
+      } catch (e) {
+        setSending(false);
+        setError(`Not sent: the default did not save (${(e as Error).message}).`);
+        return;
+      }
+    }
     const res = await sendOrientationSummary(sessionId, body, state.attendeeCount ?? null);
     setSending(false);
     if (!res.ok) {
@@ -1416,14 +1487,32 @@ function SummaryDialog({
               <span className="font-medium">{state.subject}</span>
             </Row>
           </dl>
-          <EmailBodyEditor
-            greeting=""
-            template={state.bodyHtml ?? ""}
-            edited={body}
-            onChange={setBody}
-            disabled={sending}
-            source="app"
-          />
+          {saved.ready ? (
+            <EmailBodyEditor
+              greeting=""
+              template={template}
+              edited={body}
+              onChange={setBody}
+              disabled={sending}
+              source="app"
+                saveable
+              note={
+                choice === "default"
+                  ? "Save as the new default keeps the wording around the attendee list for later summaries."
+                  : undefined
+              }
+            />
+          ) : (
+            <p className="text-xs text-brand-grey dark:text-slate-400">Loading the email…</p>
+          )}
+          {saved.ready ? (
+            <TemplateSaveChoice
+              template={saved}
+              choice={choice}
+              onChoice={setChoice}
+              hint="Only the wording is saved: the date, time and place are filled in, and the attendee list is rebuilt, for each session."
+            />
+          ) : null}
           {error ? (
             <div className="rounded border border-red-300 bg-red-50 p-2.5 text-[12.5px] text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300">
               {error}
@@ -1436,7 +1525,7 @@ function SummaryDialog({
         <Button variant="secondary" onClick={onClose} disabled={sending}>
           Cancel
         </Button>
-        <Button onClick={() => void doSend()} disabled={sending || loading || !state?.ok}>
+        <Button onClick={() => void doSend()} disabled={sending || loading || !state?.ok || !saved.ready}>
           {sending ? "Sending…" : "Send for real"}
         </Button>
       </div>

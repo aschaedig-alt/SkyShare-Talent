@@ -5,13 +5,20 @@ import clsx from "clsx";
 import { Send } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { EmailBodyEditor } from "@/components/shared/EmailBodyEditor";
+import { TemplateSaveChoice, useAppTemplate, type AppTemplate } from "@/components/shared/TemplateSaveChoice";
+import { fillTemplate, tokenizeTemplate, type SaveChoice, type TemplateVars } from "@/lib/email-templates/shared";
 import { ratedCheckin } from "@/lib/onboarding/checkin-rating";
 import {
   RATING_LINK_DAYS,
+  bulkRatingTemplateVars,
   defaultBulkRatingBodyHtml,
   defaultBulkRatingSubject,
+  defaultRatingBodyHtml,
+  defaultRatingSubject,
+  hasUnfilledToken,
   looksLikeEmail,
   ratingGreetingHtml,
+  ratingTemplateVars,
   type RatingRecipientMode,
   type RatingRequestView
 } from "@/lib/onboarding/checkin-rating-request-shared";
@@ -33,7 +40,35 @@ import {
 type PlanItem = { hireId: string; name: string; extra: boolean; replacing: string | null };
 type Group = { to: string; toName: string | null; items: PlanItem[] };
 type Plan = { dayMark: number; groups: Group[]; skipped: Array<{ hireId: string; name: string; reason: string }> };
-type GroupState = { subject: string; body: string | null; busy: boolean; sentTo: string | null; error: string | null; notes: string[] };
+/** subject / body: null until edited (the group's starting wording is shown). */
+type GroupState = { subject: string | null; body: string | null; choice: SaveChoice; busy: boolean; sentTo: string | null; error: string | null; notes: string[] };
+
+// SAVED DEFAULTS (his rule, Dec 1 2026; lib/email-templates). Each group is its own
+// email to its own manager, so the saved wording is filled in per group: the names, the
+// count and the period are {{tokens}}. A one-person group IS the single email, so it
+// starts from (and saves to) the single template, exactly as the server does. The
+// greeting and the links are outside the editable body and never saved.
+const NO_BUILT_IN = { subject: null, bodyHtml: "" };
+const EMPTY_VARS: TemplateVars = {};
+
+function groupNames(g: Group) {
+  return g.items.map((i) => i.name);
+}
+
+/** The template a group uses, its per-send values, and the wording it starts from. */
+function groupWording(g: Group, dayMark: number, single: AppTemplate, bulk: AppTemplate): { template: AppTemplate; vars: TemplateVars; subject: string; bodyHtml: string } {
+  const names = groupNames(g);
+  const one = names.length === 1;
+  const template = one ? single : bulk;
+  const vars = one ? ratingTemplateVars(names[0], dayMark) : bulkRatingTemplateVars(names, dayMark);
+  const builtInSubject = one ? defaultRatingSubject(names[0], dayMark) : defaultBulkRatingSubject(names, dayMark);
+  const builtInBody = one ? defaultRatingBodyHtml(names[0], dayMark) : defaultBulkRatingBodyHtml(names, dayMark);
+  const s = template.state.saved;
+  const subject = s?.subject ? fillTemplate(s.subject, vars) : builtInSubject;
+  const bodyHtml = s ? fillTemplate(s.bodyHtml, vars, true) : builtInBody;
+  // The server falls back the same way, so what is shown is what an untouched send sends.
+  return { template, vars, subject: hasUnfilledToken(subject) ? builtInSubject : subject, bodyHtml: hasUnfilledToken(bodyHtml) ? builtInBody : bodyHtml };
+}
 
 const MODES: Array<{ key: RatingRecipientMode; label: string; hint: string }> = [
   { key: "supervisor", label: "Their supervisor", hint: "each person's first supervisor" },
@@ -67,6 +102,10 @@ export function BulkRatingSendDialog({
   const otherKey = mode === "other" && otherReady ? otherEmail.trim().toLowerCase() : "";
   const options = useMemo(() => ({ mode, replaceOpen, other: otherKey ? { to: otherKey, toName: null } : null }), [mode, replaceOpen, otherKey]);
   const locked = Object.values(state).some((s) => s.sentTo || s.busy);
+  // Per-send values are tokenized per group (groupWording), so the hooks carry none.
+  const single = useAppTemplate("checkin-rating-request", EMPTY_VARS, NO_BUILT_IN);
+  const bulk = useAppTemplate("checkin-rating-request-bulk", EMPTY_VARS, NO_BUILT_IN);
+  const ready = single.ready && bulk.ready;
 
   useEffect(() => {
     let live = true;
@@ -87,7 +126,7 @@ export function BulkRatingSendDialog({
         setPlan(data);
         setState(
           Object.fromEntries(
-            data.groups.map((g) => [g.to, { subject: defaultBulkRatingSubject(g.items.map((i) => i.name), dayMark), body: null, busy: false, sentTo: null, error: null, notes: [] }])
+            data.groups.map((g) => [g.to, { subject: null, body: null, choice: "once", busy: false, sentTo: null, error: null, notes: [] } satisfies GroupState])
           )
         );
       })
@@ -103,7 +142,17 @@ export function BulkRatingSendDialog({
 
   async function send(g: Group) {
     const s = state[g.to];
+    const w = groupWording(g, dayMark, single, bulk);
+    const subject = s.subject ?? w.subject;
     patch(g.to, { busy: true, error: null });
+    if (s.choice === "default") {
+      // This group's names, count and period become {{tokens}} before it is saved. If it does not save, nothing sends.
+      try {
+        await w.template.saveDefault(tokenizeTemplate(subject, w.vars), tokenizeTemplate(s.body ?? w.bodyHtml, w.vars, true));
+      } catch (e) {
+        return patch(g.to, { busy: false, error: `Not sent: the default did not save (${(e as Error).message}).` });
+      }
+    }
     try {
       const r = await fetch("/api/onboarding/checkin-rating-requests", {
         method: "POST",
@@ -115,7 +164,7 @@ export function BulkRatingSendDialog({
           options: mode === "other" ? { ...options, other: { to: otherEmail.trim(), toName: otherName.trim() || null } } : options,
           to: g.to,
           toName: nameFor(g),
-          subject: s.subject,
+          subject,
           body: s.body
         })
       });
@@ -182,6 +231,7 @@ export function BulkRatingSendDialog({
         {plan?.groups.map((g) => {
           const s = state[g.to];
           if (!s) return null;
+          const w = groupWording(g, dayMark, single, bulk);
           return (
             <section key={g.to} className="mt-4 rounded border border-brand-lea/15 p-3 dark:border-white/10">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -210,24 +260,39 @@ export function BulkRatingSendDialog({
                 <>
                   <label className={clsx("mt-3 grid gap-1", label)}>
                     Subject
-                    <input value={s.subject} onChange={(e) => patch(g.to, { subject: e.target.value })} className={field} />
+                    <input value={s.subject ?? w.subject} onChange={(e) => patch(g.to, { subject: e.target.value })} className={field} />
                   </label>
                   <div className="mt-3">
-                    <EmailBodyEditor
-                      greeting={ratingGreetingHtml(nameFor(g))}
-                      template={defaultBulkRatingBodyHtml(g.items.map((i) => i.name), dayMark)}
-                      edited={s.body}
-                      onChange={(v) => patch(g.to, { body: v })}
-                      disabled={s.busy}
-                      source="app"
-                      note="One link per person is added under this message when it sends, so editing the wording cannot lose them."
-                    />
+                    {ready ? (
+                      <EmailBodyEditor
+                        greeting={ratingGreetingHtml(nameFor(g))}
+                        template={w.bodyHtml}
+                        edited={s.body}
+                        onChange={(v) => patch(g.to, { body: v })}
+                        disabled={s.busy}
+                        source="app"
+                saveable
+                        note="One link per person is added under this message when it sends, so editing the wording cannot lose them."
+                      />
+                    ) : (
+                      <p className="text-xs text-brand-grey dark:text-slate-400">Loading the email…</p>
+                    )}
                   </div>
+                  <TemplateSaveChoice
+                    template={w.template}
+                    choice={s.choice}
+                    onChoice={(c) => patch(g.to, { choice: c })}
+                    hint={
+                      g.items.length === 1
+                        ? "This is the one-person check-in email, the same default as a single send; the name and the check-in are filled in each time."
+                        : "The names, how many and the check-in are filled in for each manager's email; the greeting and the links are never part of it."
+                    }
+                  />
                   <div className="mt-3 flex justify-end">
                     <button
                       type="button"
                       onClick={() => void send(g)}
-                      disabled={s.busy}
+                      disabled={s.busy || !ready || !(s.subject ?? w.subject).trim()}
                       className="inline-flex items-center gap-1.5 rounded bg-brand-lea px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-eden hover:shadow-glow disabled:opacity-50"
                     >
                       <Send className="h-3.5 w-3.5" aria-hidden />
