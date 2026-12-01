@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { clsx } from "clsx";
-import { Check, Circle, CircleCheck, Clock, Clock3, MoreHorizontal, Receipt, RotateCcw, Search, Undo2, UserPlus, X } from "lucide-react";
+import { Check, Circle, CircleCheck, Clock, Clock3, MoreHorizontal, Receipt, RotateCcw, Search, Undo2, UserPlus, X, QrCode } from "lucide-react";
 import { Button } from "@/components/ui";
 import { R } from "@/components/reports/report-ui";
 import {
@@ -118,7 +118,7 @@ function Mark({ stage, o, small = false }: { stage: Stage; o: AtelierOptions; sm
   return <Icon aria-hidden className={clsx(size, "shrink-0", tone)} strokeWidth={o.icon === "check" && stage === "done" ? 3 : 2} />;
 }
 
-type Action = { key: "bought" | "again" | "guest" | "undo"; label: string; icon: typeof Receipt; run: () => void };
+type Action = { key: "bought" | "again" | "guest" | "undo" | "qr"; label: string; icon: typeof Receipt; run: () => void };
 
 // ---------------------------------------------------------------------------
 // More menu
@@ -362,6 +362,11 @@ export function LookAtelier(props: CheckInLookProps & { options?: AtelierOptions
             <Receipt className="h-3.5 w-3.5" aria-hidden />
             Receipt
           </Button>
+        ) : props.showQr ? (
+          <Button size="sm" variant="secondary" className="w-28" onClick={() => props.showQr?.(p.id)} aria-label={`Shopping QR for ${p.name}`}>
+            <QrCode className="h-3.5 w-3.5" aria-hidden />
+            Shop QR
+          </Button>
         ) : (
           <Button size="sm" variant="secondary" className="w-28" aria-expanded={guestFor === p.id} onClick={() => openGuest(p.id)} aria-label={`Add a guest for ${p.name}`}>
             <UserPlus className="h-3.5 w-3.5" aria-hidden />
@@ -509,11 +514,13 @@ export function LookAtelier(props: CheckInLookProps & { options?: AtelierOptions
               ? [
                   ...(p.hasOrders ? [{ key: "bought" as const, label: "What they bought", icon: Receipt, run: () => props.whatTheyBought(p.id) }] : []),
                   ...(p.finished ? [{ key: "again" as const, label: "Shop again", icon: RotateCcw, run: () => props.shopAgain(p.id) }] : []),
+                  ...(props.showQr ? [{ key: "qr" as const, label: "Shopping QR for their phone", icon: QrCode, run: () => props.showQr?.(p.id) }] : []),
                   { key: "guest" as const, label: "Add guest", icon: UserPlus, run: () => openGuest(p.id) },
                   { key: "undo" as const, label: "Undo check-in", icon: Undo2, run: () => props.undoCheckIn(p.id) }
                 ]
               : [];
-            const lead = receiptFirst ? "bought" : "guest";
+            // Checked in and still shopping: their QR is the one button (they order on their phone).
+            const lead = receiptFirst ? "bought" : props.showQr ? "qr" : "guest";
             const menu = all.filter((a) => a.key !== lead);
             const guestOpen = guestFor === p.id;
             const fieldId = `atelier-guest-${p.id}`;

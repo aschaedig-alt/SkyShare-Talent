@@ -27,7 +27,10 @@ export async function GET(request: Request, ctx: Ctx) {
   return NextResponse.json(view, { headers: { "Cache-Control": "no-store" } });
 }
 
-/** POST { lines } — place a pre-order with this person's own credit. */
+/**
+ * POST { lines } — order with this person's own credit. At the party (checked in,
+ * register open) it is picked up at the store table; otherwise a pre-order.
+ */
 export async function POST(request: Request, ctx: Ctx) {
   const { token } = await ctx.params;
   const blocked = limited(request, token);
@@ -39,9 +42,10 @@ export async function POST(request: Request, ctx: Ctx) {
     const result = await placeOrder({
       storeId: view.storeId,
       newHireId: view.newHireId,
-      kind: "PREORDER",
+      kind: view.atParty ? "SALE" : "PREORDER",
+      pickup: view.atParty,
       lines: body.lines,
-      createdBy: "employee link"
+      createdBy: view.atParty ? "their phone" : "employee link"
     });
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {

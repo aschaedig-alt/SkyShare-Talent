@@ -117,6 +117,8 @@ export type StoreSummary = {
     creditAddedCents: number;
     leftCents: number;
     pendingPreorders: number;
+    /** Phone orders waiting at the store table. */
+    awaitingPickup: number;
   };
   origin: string;
 };

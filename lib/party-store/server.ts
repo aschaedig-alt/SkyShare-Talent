@@ -32,6 +32,13 @@ import type { CreditStatus, StoreItemView, StoreOrderView, StorePersonView, Stor
 // subtracts order totals, so a negative total adds credit. Removing it (cancel) is
 // refused if they have already spent it.
 //
+// ORDERING ON THEIR OWN PHONE AT THE PARTY (his ask, Dec 1 2026, to keep the line
+// moving): once someone is checked in and the register is open, their personal link
+// places a SALE with status PICKUP - credit taken and stock held at once, items
+// waiting at the store table. Staff press Handed over (status COMPLETE, fulfilledAt,
+// and the account is finished shopping). Before check-in, or with the register
+// closed, the same link places a PREORDER as it always has.
+//
 // FINISHED SHOPPING: doneAt on the account. Charging someone at the party, or
 // "Done, nothing to buy", sets it; "Shop again" and undoing the check-in clear it.
 // The Holiday shop lists everyone checked in without it.
@@ -119,6 +126,8 @@ export async function placeOrder(input: {
   kind: "SALE" | "PREORDER";
   lines: unknown;
   createdBy: string | null;
+  /** A SALE placed on the employee's phone: it waits at the store table until handed over. */
+  pickup?: boolean;
 }) {
   const lines = cleanLines(input.lines);
   if (!lines.length) throw new StoreError("Add at least one item.");
@@ -155,7 +164,7 @@ export async function placeOrder(input: {
         storeId: store.id,
         accountId: account.id,
         kind: input.kind,
-        status: input.kind === "SALE" ? "COMPLETE" : "PENDING",
+        status: input.kind === "SALE" ? (input.pickup ? "PICKUP" : "COMPLETE") : "PENDING",
         totalCents: total,
         createdBy: input.createdBy,
         lines: {
@@ -163,8 +172,9 @@ export async function placeOrder(input: {
         }
       }
     });
-    // Ringing somebody up means they are here, and their shopping is done.
-    if (input.kind === "SALE") {
+    // Ringing somebody up means they are here, and their shopping is done. A phone
+    // order is not done until it is handed over.
+    if (input.kind === "SALE" && !input.pickup) {
       await tx.partyStoreAccount.update({
         where: { id: account.id },
         data: { checkedInAt: account.checkedInAt ?? new Date(), checkedInBy: account.checkedInBy ?? input.createdBy, doneAt: new Date() }
@@ -204,10 +214,22 @@ export async function cancelOrder(orderId: string, opts: { onlyPendingPreorder?:
       const balance = account ? await balanceOf(tx, account.id, account.startingCents) : 0;
       if (balance + order.totalCents < 0) throw new StoreError("They have already spent that credit, so it can't be taken back.");
     }
-    if (opts.onlyPendingPreorder && !(order.kind === "PREORDER" && order.status === "PENDING")) {
+    if (opts.onlyPendingPreorder && !((order.kind === "PREORDER" && order.status === "PENDING") || (order.kind === "SALE" && order.status === "PICKUP"))) {
       throw new StoreError("That order has already been filled, so it can't be changed here. Ask HR.");
     }
     return tx.partyStoreOrder.update({ where: { id: orderId }, data: { status: "CANCELED", canceledAt: new Date() } });
+  });
+}
+
+/** A phone order was handed over at the store table: complete it, and they are finished shopping. */
+export async function handOver(orderId: string, by: string | null) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.partyStoreOrder.findUnique({ where: { id: orderId } });
+    if (!order || order.kind !== "SALE" || order.status !== "PICKUP") throw new StoreError("That order is not waiting to be handed over.");
+    await lockStore(tx, order.storeId);
+    await tx.partyStoreOrder.update({ where: { id: orderId }, data: { status: "COMPLETE", fulfilledAt: new Date(), note: by ? `Handed over by ${by}` : order.note } });
+    const open = await tx.partyStoreOrder.count({ where: { accountId: order.accountId, kind: "SALE", status: "PICKUP" } });
+    if (!open) await tx.partyStoreAccount.update({ where: { id: order.accountId }, data: { doneAt: new Date() } });
   });
 }
 
@@ -353,7 +375,7 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
     const target = order.kind === "SALE" ? salesByAccount : preByAccount;
     target.set(order.accountId, (target.get(order.accountId) ?? 0) + order.totalCents);
     for (const line of order.lines) {
-      const bucket = order.kind === "PREORDER" && order.status === "PENDING" ? held : sold;
+      const bucket = (order.kind === "PREORDER" && order.status === "PENDING") || order.status === "PICKUP" ? held : sold;
       bucket.set(line.itemId, (bucket.get(line.itemId) ?? 0) + line.quantity - line.toOrder);
       if (line.toOrder) ordered.set(line.itemId, (ordered.get(line.itemId) ?? 0) + line.toOrder);
     }
@@ -453,7 +475,8 @@ export async function getStoreSummary(storeId: string): Promise<StoreSummary | n
       preorderedCents: people.reduce((sum, p) => sum + p.preorderCents, 0),
       creditAddedCents: people.reduce((sum, p) => sum + p.creditCents, 0),
       leftCents: people.reduce((sum, p) => sum + p.balanceCents, 0),
-      pendingPreorders: orderViews.filter((o) => o.kind === "PREORDER" && o.status === "PENDING").length
+      pendingPreorders: orderViews.filter((o) => o.kind === "PREORDER" && o.status === "PENDING").length,
+      awaitingPickup: orderViews.filter((o) => o.status === "PICKUP").length
     },
     origin: cardLinkOrigin()
   };
@@ -476,6 +499,8 @@ export async function getLinkView(token: string) {
     storeId: account.storeId,
     storeName: account.store.name,
     preordersOpen: account.store.preordersOpen,
+    // At the party (checked in, register open) an order is picked up at the store table.
+    atParty: Boolean(account.checkedInAt) && account.store.registerOpen,
     firstName: account.newHire.name.split(/\s+/)[0] ?? account.newHire.name,
     balanceCents: me?.balanceCents ?? 0,
     startingCents: account.startingCents,

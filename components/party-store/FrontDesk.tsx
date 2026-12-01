@@ -11,6 +11,7 @@ import { BalanceSheetTab } from "@/components/party-store/BalanceSheetTab";
 import { StoreSettingsTab } from "@/components/party-store/StoreSettingsTab";
 import { ItemPictureEditor, removeItemPicture, uploadItemPicture } from "@/components/party-store/ItemPictureEditor";
 import { ReceiptEmailDialog } from "@/components/party-store/ReceiptEmailDialog";
+import { StoreQrDialog } from "@/components/party-store/StoreQrDialog";
 import { StoreInvoiceScan } from "@/components/party-store/StoreInvoiceScan";
 import { RaffleTab } from "@/components/party-store/RaffleTab";
 import { PartyPhotosTab } from "@/components/party-store/PartyPhotosTab";
@@ -38,6 +39,10 @@ import type { StoreCall } from "@/components/party-store/PartyStoreWorkspace";
 //    can be taken back with Remove credit.
 //  - Manage store also holds the Raffle (prizes, who won what) and Photos (a QR per
 //    continent table; guests upload with no login; HR sees and downloads them).
+//  - Shop on their own phone (his ask, Dec 1 2026, to keep the line moving): checking
+//    someone in shows their QR; Shop QR brings it back for anyone checked in. Their
+//    phone order waits in "Ready to hand over" at the top of the Holiday shop until
+//    the team presses Handed over. "Would rather shop here" goes to the table as before.
 //  - No all-caps text anywhere (his rule for this page).
 
 /** His pick, Nov 30: checkboxes, "Check-in complete", amount centred, navy first lines. */
@@ -259,6 +264,8 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
   const [lastOrder, setLastOrder] = useState<{ id: string; name: string } | null>(null);
   const [emailOrderId, setEmailOrderId] = useState<string | null>(null);
   const [orderFor, setOrderFor] = useState<string | null>(null);
+  /** Whose shopping QR is showing: one person, or a group checked in together. */
+  const [qrFor, setQrFor] = useState<string[] | null>(null);
 
   const shopper = shopperId ? byId.get(shopperId) ?? null : null;
   const total = Object.entries(cart).reduce((s, [id, q]) => s + (items.find((i) => i.id === id)?.priceCents ?? 0) * q, 0);
@@ -326,7 +333,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
     const name = byId.get(id)?.name ?? "They";
     if (await post(`/api/events/store/${storeId}/checkin`, { newHireId: id, checkedIn: true }, "Could not check them in.")) {
       say(`${name} checked in.`);
-      startShopping(id);
+      setQrFor([id]);
     }
   }
 
@@ -344,7 +351,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
     setBusy(false);
     setSelected(new Set());
     say(`Checked in ${ids.map((i) => first(byId.get(i)?.name ?? "")).join(", ")}. They are all in the Holiday shop.`);
-    if (ids[0]) startShopping(ids[0]);
+    if (ids.length) setQrFor(ids);
   }
 
   const lookProps: CheckInLookProps = {
@@ -393,6 +400,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
       void (async () => {
         if (await post(`/api/events/store/${storeId}/done`, { newHireId: id, done: false }, "Could not reopen their order.")) startShopping(id);
       })(),
+    showQr: (id) => setQrFor([id]),
     whatTheyBought: (id) => {
       setOrderFor(id);
       setStation("orders");
@@ -529,6 +537,25 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
     );
   }
 
+  /** Phone orders waiting at the store table, oldest first. */
+  const pickups = summary.orders.filter((o) => o.status === "PICKUP").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  async function handOver(o: StoreOrderView) {
+    setBusy(true);
+    const res = await call(`/api/events/store/orders/${o.id}`, { action: "handover" }, "PATCH");
+    setBusy(false);
+    if (!res.ok) return setError(res.message ?? "That did not save.");
+    say(`${o.personName}'s order handed over.`);
+    setLastOrder({ id: o.id, name: o.personName });
+  }
+
+  async function cancelPickup(o: StoreOrderView) {
+    if (!window.confirm(`Cancel ${o.personName}'s phone order and give back ${formatCents(o.totalCents)}?`)) return;
+    const res = await call(`/api/events/store/orders/${o.id}`, { action: "cancel" }, "PATCH");
+    if (!res.ok) return setError(res.message ?? "Could not cancel it.");
+    say(`Canceled ${o.personName}'s phone order; the credit is back.`);
+  }
+
   const shop = (
     <section className={R.panel}>
       <div className={R.header}>
@@ -538,6 +565,41 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
         </div>
         <Legend />
       </div>
+
+      {pickups.length ? (
+        <div className="mt-3 rounded border border-brand-gold/60 bg-brand-gold/5 p-3">
+          <p className={R.listTitle}>Ready to hand over ({pickups.length})</p>
+          <p className={R.footnote}>Ordered on their phones, oldest first. Pack it, check the name, then press Handed over.</p>
+          <ul className="mt-2 divide-y divide-brand-lea/10 dark:divide-white/10">
+            {pickups.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-brand-lea dark:text-slate-100">
+                    {o.personName} <span className={R.muted}>· {WHEN_SHORT.format(new Date(o.createdAt))}</span>
+                  </p>
+                  <ul className="mt-0.5 space-y-0.5 text-xs text-brand-grey dark:text-slate-400">
+                    {o.lines.map((l, k) => (
+                      <li key={k} className="flex items-center gap-1.5">
+                        <StockDot on={!l.toOrder} />
+                        {l.quantity} × {l.itemName}
+                        {l.toOrder ? ` (${l.toOrder} on order, not in the box)` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button size="sm" variant="gold" disabled={busy} onClick={() => void handOver(o)}>
+                    Handed over
+                  </Button>
+                  <Button size="sm" variant="link" onClick={() => void cancelPickup(o)}>
+                    Cancel and refund
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {lastOrder ? (
         <div className={clsx(R.note, "flex flex-wrap items-center gap-2")}>
@@ -641,7 +703,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
       ] as const)
     : ([
         ["desk", "Check-in desk"],
-        ["shop", `Holiday shop${active.length ? ` (${active.length})` : ""}`]
+        ["shop", `Holiday shop${active.length ? ` (${active.length})` : ""}${t.awaitingPickup ? ` · ${t.awaitingPickup} to hand over` : ""}`]
       ] as const);
 
   return (
@@ -692,6 +754,18 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
       {station === "balances" ? <BalanceSheetTab summary={summary} call={call} /> : null}
       {station === "settings" ? <StoreSettingsTab summary={summary} call={call} /> : null}
 
+      {qrFor?.length ? (
+        <StoreQrDialog
+          storeId={storeId}
+          people={qrFor.map((id) => ({ id, name: byId.get(id)?.name ?? "Guest" }))}
+          onClose={() => setQrFor(null)}
+          onShopHere={(id) => {
+            setQrFor(null);
+            startShopping(id);
+          }}
+        />
+      ) : null}
+
       <ReceiptEmailDialog
         orderId={emailOrderId}
         onClose={() => setEmailOrderId(null)}
@@ -706,6 +780,7 @@ export function FrontDesk({ summary, call, refresh }: { summary: StoreSummary; c
 
 // ---------------------------------------------------------------- Completed orders
 
+const WHEN_SHORT = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", minute: "2-digit" });
 const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function OrdersView({
@@ -751,6 +826,7 @@ function OrdersView({
   }
 
   const chip = (o: StoreOrderView) =>
+    o.status === "PICKUP" ? "Waiting at the store table" :
     o.kind === "CREDIT" ? (o.status === "CANCELED" ? "Credit removed" : "Credit added") : o.status === "CANCELED" ? "Refunded" : o.kind === "PREORDER" ? (o.status === "PENDING" ? "Pre-order to fill" : "Pre-order picked up") : o.toOrderCount ? "Part on order" : "Complete";
 
   return (

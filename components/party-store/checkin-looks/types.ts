@@ -54,6 +54,8 @@ export type CheckInLookProps = {
   shopAgain: (id: string) => void;
   whatTheyBought: (id: string) => void;
   addGuest: (id: string, guestName: string) => void;
+  /** Show their shopping QR, so they can order on their own phone (Dec 1 2026). */
+  showQr?: (id: string) => void;
 };
 
 export type ArrivalFilter = "ALL" | "IN" | "OUT";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { formatCents } from "@/lib/party-store/shared";
 import type { getLinkView } from "@/lib/party-store/server";
@@ -22,7 +22,9 @@ const STATUS_LABEL: Record<string, string> = {
   COMPLETE: "Bought at the party",
   PENDING: "Pre-ordered · HR will get it to you",
   FULFILLED: "Picked up",
-  CANCELED: "Canceled · credit returned"
+  CANCELED: "Canceled · credit returned",
+  // Ordered on their phone at the party (Dec 1 2026): waiting at the store table.
+  PICKUP: "Ready at the store table · give them your name"
 };
 
 export function PreorderPage({ token, initial }: { token: string; initial: LinkView }) {
@@ -70,7 +72,11 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
       return;
     }
     setCart({});
-    setNotice("Pre-order placed. HR will let you know when it's ready to pick up.");
+    setNotice(
+      view.atParty
+        ? "Your order is in! Head to the store table and give them your name. Your credit is already taken off."
+        : "Pre-order placed. HR will let you know when it's ready to pick up."
+    );
     await reload();
   }
 
@@ -84,6 +90,15 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
   }
 
   const inCart = Object.values(cart).some((q) => q > 0);
+  // While an order waits at the store table, check every 10 seconds so this page says
+  // "Picked up" as soon as the team hands it over.
+  const waiting = view.orders.some((o) => o.status === "PICKUP");
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => void reload(), 10_000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
 
   return (
     <main className="mx-auto w-full max-w-md px-4 py-6">
@@ -103,9 +118,12 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
       ) : null}
 
       {view.balanceCents > 0 ? (
-        view.preordersOpen ? (
+        view.preordersOpen || view.atParty ? (
           <section className="mt-6">
             <h2 className="text-base font-semibold text-brand-lea dark:text-slate-100">Pick what you&apos;d like</h2>
+            {view.atParty ? (
+              <p className="mt-0.5 text-xs text-brand-grey dark:text-slate-400">Send your order, then pick it up at the store table. No need to wait in line.</p>
+            ) : null}
             <ul className="mt-2 space-y-2">
               {view.items.map((item) => {
                 const qty = cart[item.id] ?? 0;
@@ -153,7 +171,7 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
             {over ? <p className="mt-1 text-sm text-red-600 dark:text-red-400">That&apos;s more than your credit left.</p> : null}
             {error ? <p className="mt-1 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
             <button className={`${BUTTON} mt-3`} disabled={!inCart || over || busy} onClick={order}>
-              {busy ? "Placing…" : "Place pre-order"}
+              {busy ? "Sending…" : view.atParty ? "Send my order" : "Place pre-order"}
             </button>
           </section>
         ) : (
@@ -181,7 +199,7 @@ export function PreorderPage({ token, initial }: { token: string; initial: LinkV
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
                   <p className="text-xs text-brand-grey dark:text-slate-400">{o.kind === "CREDIT" ? (o.status === "CANCELED" ? "Removed" : "Won at the party") : STATUS_LABEL[o.status] ?? o.status}</p>
-                  {o.kind === "PREORDER" && o.status === "PENDING" ? (
+                  {(o.kind === "PREORDER" && o.status === "PENDING") || o.status === "PICKUP" ? (
                     <button onClick={() => cancel(o.id)} className="text-xs text-red-600 hover:underline dark:text-red-400">
                       Cancel
                     </button>
