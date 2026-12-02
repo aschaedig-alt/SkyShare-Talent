@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BirthdayCarousel } from "@/components/celebrations/BirthdayCarousel";
+import { CelebrationStage } from "@/components/celebrations/CelebrationStage";
 import { THEMES } from "@/lib/celebrations/birthday-design";
 import { getDraft, mountainNow, parseMonthKey } from "@/lib/celebrations/monthly-email";
 import { isValidCelebrationToken } from "@/lib/celebrations/share-link";
@@ -43,17 +43,18 @@ export default async function CelebratePage({
   const solid = theme.bg.match(/#[0-9a-f]{6}|#[0-9a-f]{3}/i)?.[0] ?? "#0d2c43";
 
   return (
-    <main className="flex min-h-screen items-center" style={{ background: solid, color: theme.ink }}>
-      <div className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-10">
-        <p className="mb-3 text-center text-xs font-bold uppercase tracking-[0.22em] opacity-80">SkyShare · {draft.monthName} {draft.year}</p>
-        <BirthdayCarousel
-          month={draft.month}
-          monthName={draft.monthName}
-          people={draft.people.map((p) => ({ key: p.key, name: p.name, department: p.department, day: p.day }))}
-          todayDay={todayDay}
-        />
-        <p className="mt-6 text-center text-sm font-semibold opacity-90">Happy birthday from all of us at SkyShare!</p>
-      </div>
+    <main className="flex min-h-screen flex-col justify-center py-6" style={{ background: solid, color: theme.ink }}>
+      <p className="mb-3 text-center text-xs font-bold uppercase tracking-[0.22em] opacity-80 sm:text-sm">
+        SkyShare · {draft.monthName} {draft.year}
+      </p>
+      <CelebrationStage
+        month={draft.month}
+        monthName={draft.monthName}
+        people={draft.people.map((p) => ({ key: p.key, name: p.name, department: p.department, day: p.day }))}
+        todayDay={todayDay}
+        ink={theme.ink}
+      />
+      <p className="mt-5 px-4 text-center text-2xl font-extrabold sm:text-3xl">Happy birthday from all of us at SkyShare!</p>
     </main>
   );
 }

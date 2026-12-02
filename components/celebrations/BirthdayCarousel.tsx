@@ -423,11 +423,14 @@ export function BirthdayCarousel({
   monthName,
   people,
   todayDay = null,
+  speed = 1,
 }: {
   month: number;
   monthName: string;
   people: BirthdayPerson[];
   todayDay?: number | null;
+  /** How fast the row of names travels: 1 = the approved pace, 2 = twice as fast. */
+  speed?: number;
 }) {
   const theme = THEMES[month];
   const loop = [...people, ...people];
@@ -449,6 +452,14 @@ export function BirthdayCarousel({
       io.disconnect();
     };
   }, []);
+  // Speed changes the running animation's rate in place, so the row speeds up or
+  // slows down from where it is instead of jumping (changing the CSS duration
+  // would move every card to a new spot). Only the travelling row: each card's
+  // own swing keeps its pace.
+  const trackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    trackRef.current?.getAnimations().forEach((a) => a.updatePlaybackRate(speed));
+  }, [speed, people.length]);
   const geo = ticketGeometry(stageW);
   const monthShort = monthName.slice(0, 3).toUpperCase();
   return (
@@ -474,6 +485,7 @@ export function BirthdayCarousel({
       ) : (
         <div className={clsx(s.beltWrap, s.hangWrap, s.wireSway)}>
           <div
+            ref={trackRef}
             className={s.track}
             style={{
               animationDuration: `${Math.max(22, people.length * 4.8)}s`,
