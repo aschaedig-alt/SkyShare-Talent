@@ -64,3 +64,8 @@ export function celebrationBannerUrl(origin: string, monthKey: string, token: st
   // can never show a stale banner after a redraft.
   return `${origin}/api/celebrate/banner/${monthKey}?t=${encodeURIComponent(token)}&v=${encodeURIComponent(version)}`;
 }
+
+/** One person's swinging ticket GIF in the email (index = their place in the draft). */
+export function celebrationTicketUrl(origin: string, monthKey: string, token: string, version: string, index: number): string {
+  return `${origin}/api/celebrate/ticket/${monthKey}/${index}?t=${encodeURIComponent(token)}&v=${encodeURIComponent(version)}`;
+}

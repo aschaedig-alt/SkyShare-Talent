@@ -11,9 +11,14 @@
 // The banner carries the month's greetings, not names: everyone is named in the
 // tickets below it, so the banner never features some people over others.
 import { ImageResponse } from "next/og";
+import type { ReactElement } from "react";
 import sharp from "sharp";
-// gifenc is CommonJS: its functions arrive as one default object.
-import gifenc from "gifenc";
+// gifenc arrives in two shapes: under tsx/Node (scripts) its functions sit on a
+// DEFAULT object, but inside the Next.js server bundle the ESM build is used and
+// they are NAMED exports with no usable default. Taking the default only worked in
+// scripts and failed in the app with "quantize is not a function" (found Dec 2 2026
+// before any banner had been drawn by the live site). Pick whichever has them.
+import * as gifencModule from "gifenc";
 import { THEMES, dealtGreeting, inkOn, seeded, textOn } from "@/lib/celebrations/birthday-design";
 import { INTER_700_WOFF_BASE64, INTER_800_WOFF_BASE64 } from "@/lib/celebrations/banner-fonts";
 
@@ -26,11 +31,14 @@ const fontData = (b64: string) => {
   const buf = Buffer.from(b64, "base64");
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 };
-const FONTS = [
+export const FONTS = [
   { name: "Inter", data: fontData(INTER_700_WOFF_BASE64), weight: 700 as const, style: "normal" as const },
   { name: "Inter", data: fontData(INTER_800_WOFF_BASE64), weight: 800 as const, style: "normal" as const }
 ];
 
+type GifencLib = { GIFEncoder: typeof gifencModule.GIFEncoder; quantize: typeof gifencModule.quantize; applyPalette: typeof gifencModule.applyPalette };
+const gifencNs = gifencModule as unknown as GifencLib & { default?: Partial<GifencLib> };
+const gifenc: GifencLib = typeof gifencNs.quantize === "function" ? gifencNs : (gifencNs.default as GifencLib);
 const { GIFEncoder, applyPalette, quantize } = gifenc;
 
 function frameJsx(month: number, monthName: string, count: number, k: number) {
@@ -185,30 +193,38 @@ function frameJsx(month: number, monthName: string, count: number, k: number) {
   );
 }
 
-async function framePixels(month: number, monthName: string, count: number, k: number): Promise<Uint8Array> {
-  const res = new ImageResponse(frameJsx(month, monthName, count, k), { ...BANNER, fonts: FONTS, emoji: "twemoji" });
+/** Draw one frame (JSX) to raw RGBA pixels. Shared with the ticket GIFs. */
+export async function jsxPixels(jsx: ReactElement, size: { width: number; height: number }): Promise<Uint8Array> {
+  const res = new ImageResponse(jsx, { ...size, fonts: FONTS, emoji: "twemoji" });
   const png = Buffer.from(await res.arrayBuffer());
   const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 }
 
-/** The month's banner as an animated GIF (bytes). Takes a few seconds; done once per draft. */
-export async function renderBirthdayBanner(input: { month: number; monthName: string; count: number }): Promise<Buffer> {
-  const frames: Uint8Array[] = [];
-  for (let k = 0; k < FRAMES; k++) frames.push(await framePixels(input.month, input.monthName, input.count, k));
-  // One palette for the whole loop (sampled across frames) so colours don't flicker.
+/**
+ * Frames -> one looping GIF. One palette for the whole loop (sampled across
+ * frames) so colours do not flicker between frames.
+ */
+export function encodeGif(frames: Uint8Array[], width: number, height: number, delayMs: number, colors = 256): Buffer {
   const sample = new Uint8Array(frames.length * 4 * 4000);
   let o = 0;
   for (const f of frames) for (let i = 0; i < 4000; i++) {
     const p = Math.floor((i * f.length) / 4 / 4000) * 4;
     sample[o++] = f[p]; sample[o++] = f[p + 1]; sample[o++] = f[p + 2]; sample[o++] = f[p + 3];
   }
-  const palette = quantize(sample, 256);
+  const palette = quantize(sample, colors);
   const gif = GIFEncoder();
   frames.forEach((f, i) => {
     const index = applyPalette(f, palette);
-    gif.writeFrame(index, BANNER.width, BANNER.height, { palette: i === 0 ? palette : undefined, delay: FRAME_MS, repeat: 0 });
+    gif.writeFrame(index, width, height, { palette: i === 0 ? palette : undefined, delay: delayMs, repeat: 0 });
   });
   gif.finish();
   return Buffer.from(gif.bytes());
+}
+
+/** The month's banner as an animated GIF (bytes). Takes a few seconds; done once per draft. */
+export async function renderBirthdayBanner(input: { month: number; monthName: string; count: number }): Promise<Buffer> {
+  const frames: Uint8Array[] = [];
+  for (let k = 0; k < FRAMES; k++) frames.push(await jsxPixels(frameJsx(input.month, input.monthName, input.count, k), BANNER));
+  return encodeGif(frames, BANNER.width, BANNER.height, FRAME_MS);
 }

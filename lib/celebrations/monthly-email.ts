@@ -8,7 +8,7 @@ import { guardDecision, isProductionEmailEnv } from "@/lib/front/send-guard";
 import { THEMES } from "@/lib/celebrations/birthday-design";
 import { renderBirthdayBanner } from "@/lib/celebrations/banner-gif";
 import { buildBirthdayEmailHtml, buildBirthdayEmailText } from "@/lib/celebrations/birthday-email";
-import { celebrationBannerUrl, celebrationPageUrl, ensureCelebrationShareToken } from "@/lib/celebrations/share-link";
+import { celebrationBannerUrl, celebrationPageUrl, celebrationTicketUrl, ensureCelebrationShareToken } from "@/lib/celebrations/share-link";
 
 // THE MONTHLY BIRTHDAY EMAIL: draft -> HR approves -> it sends itself.
 //
@@ -250,6 +250,11 @@ export function publicOrigin(): string {
   return base.replace(/\/+$/, "");
 }
 
+/** Where one person's ticket GIF is kept. Tied to the draft's version, so a remade draft draws fresh ones. */
+export function ticketStorageKey(d: MonthlyDraft, index: number): string {
+  return `celebrations/tickets/birthday-${d.monthKey}-${d.bannerVersion}-${index}.gif`;
+}
+
 export async function renderDraftEmail(d: MonthlyDraft, origin = publicOrigin()) {
   const token = await ensureCelebrationShareToken();
   const pageUrl = celebrationPageUrl(origin, d.monthKey, token);
@@ -257,7 +262,7 @@ export async function renderDraftEmail(d: MonthlyDraft, origin = publicOrigin())
   return {
     pageUrl,
     bannerUrl,
-    html: buildBirthdayEmailHtml({ draft: d, pageUrl, bannerUrl }),
+    html: buildBirthdayEmailHtml({ draft: d, pageUrl, bannerUrl, ticketUrl: (i) => celebrationTicketUrl(origin, d.monthKey, token, d.bannerVersion, i) }),
     text: buildBirthdayEmailText({ draft: d, pageUrl })
   };
 }

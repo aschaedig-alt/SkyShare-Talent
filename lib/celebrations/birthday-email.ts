@@ -1,73 +1,50 @@
-import {
-  THEMES,
-  dealtGreeting,
-  fitWord,
-  inkOn,
-  nameFont,
-  primaryDepartment,
-  splitName,
-  textOn
-} from "@/lib/celebrations/birthday-design";
+import { THEMES, primaryDepartment } from "@/lib/celebrations/birthday-design";
+import { TICKET_GIF, themeSolid } from "@/lib/celebrations/ticket-gif";
 import type { MonthlyDraft } from "@/lib/celebrations/monthly-email";
 
 // THE EMAIL ITSELF (Option C, his pick Dec 1 2026): the animated banner, then
-// everyone as a STILL ticket, then a button to the live page where they swing.
+// everyone as their own SWINGING ticket, then a button to the live page.
 //
-// Email HTML is its own world: tables, inline styles, no CSS animation, no web
-// fonts in Outlook. So the tickets here are the approved ticket redrawn with
-// tables: greeting, first name over last name, department, and the coloured stub
-// with the month, the day and the cake. Sizes come from the same rules as the
-// live page (nameFont / fitWord), so a long name shrinks rather than wraps.
+// Gmail does not run CSS animation but does play GIFs, so since Dec 2 2026 ("is
+// there no way to have animation on the actual email names itself?" -> "Yes,
+// build it") each ticket is an animated GIF (lib/celebrations/ticket-gif.tsx),
+// served by /api/celebrate/ticket. What that costs, and how it is covered:
+//   - Images turned off: each ticket's alt text still says who, when and which
+//     department, and the plain-text part of the email lists everyone.
+//   - Outlook on a Windows desktop shows a GIF's first frame: a still ticket.
+//   - About 100 KB per person, so a 20-birthday month is ~2 MB of pictures.
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const FONT = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif";
 const WIDTH = 600;
-const COL = 280; // two tickets per row
-const SIDE = 70;
-const PADX = 14;
 
-/** The first solid colour of a theme background (the email cannot rely on gradients). */
-function solidOf(bg: string): string {
-  return bg.match(/#[0-9a-f]{6}|#[0-9a-f]{3}/i)?.[0] ?? "#0d2c43";
-}
-
-function ticket(p: MonthlyDraft["people"][number], i: number, d: MonthlyDraft): string {
-  const theme = THEMES[d.month];
-  const accent = theme.accents[i % theme.accents.length];
-  const [first, last] = splitName(p.name);
-  const room = COL - SIDE - PADX * 2 - 6;
-  const nf = Math.min(24, nameFont(p.name, room));
-  const greeting = dealtGreeting(d.month, i);
-  const gf = fitWord(greeting.toUpperCase(), room, 11, 0.78);
+function ticket(p: MonthlyDraft["people"][number], d: MonthlyDraft, src: string, pageUrl: string, ink: string): string {
   const dept = primaryDepartment(p.department);
-  const monthShort = d.monthName.slice(0, 3).toUpperCase();
-  return `
-<table role="presentation" width="${COL}" cellpadding="0" cellspacing="0" border="0" style="width:${COL}px;border-collapse:separate;background:#fbfcfd;border-radius:4px;border:1px solid ${textOn(accent)};">
-  <tr>
-    <td valign="middle" style="padding:14px ${PADX}px;height:104px;font-family:${FONT};">
-      <div style="font-size:${gf}px;line-height:1.2;font-weight:800;color:${textOn(accent)};margin:0 0 6px 0;">${esc(greeting)}</div>
-      <div style="font-size:${nf}px;line-height:1.12;font-weight:800;color:#0d2c43;white-space:nowrap;">${esc(first)}</div>
-      <div style="font-size:${nf}px;line-height:1.12;font-weight:800;color:#0d2c43;white-space:nowrap;">${esc(last || " ")}</div>
-      ${dept ? `<div style="font-size:${fitWord(dept, room, 11, 0.9)}px;line-height:1.3;font-weight:600;color:#5b6b7a;margin-top:8px;white-space:nowrap;">${esc(dept)}</div>` : ""}
-    </td>
-    <td width="${SIDE}" valign="middle" align="center" style="width:${SIDE}px;background:${accent};color:${inkOn(accent)};border-left:2px dashed rgba(255,255,255,0.75);border-radius:0 4px 4px 0;font-family:${FONT};">
-      <div style="font-size:11px;font-weight:800;letter-spacing:2px;">${monthShort}</div>
-      <div style="font-size:32px;line-height:1.1;font-weight:800;">${p.day}</div>
-      <div style="font-size:20px;line-height:1.2;">&#127874;</div>
-    </td>
-  </tr>
-</table>`;
+  const alt = `${p.name}, ${d.monthName} ${p.day}${dept ? `, ${dept}` : ""}`;
+  return `<a href="${esc(pageUrl)}" style="display:block;text-decoration:none;"><img src="${esc(src)}" width="${TICKET_GIF.width}" height="${TICKET_GIF.height}" alt="${esc(alt)}" style="display:block;width:${TICKET_GIF.width}px;max-width:100%;height:auto;border:0;font-family:${FONT};font-size:14px;font-weight:700;color:${ink};"></a>`;
 }
 
-export function buildBirthdayEmailHtml({ draft, pageUrl, bannerUrl }: { draft: MonthlyDraft; pageUrl: string; bannerUrl: string }): string {
+export function buildBirthdayEmailHtml({
+  draft,
+  pageUrl,
+  bannerUrl,
+  ticketUrl
+}: {
+  draft: MonthlyDraft;
+  pageUrl: string;
+  bannerUrl: string;
+  /** Where person i's swinging ticket GIF is served. */
+  ticketUrl: (i: number) => string;
+}): string {
   const theme = THEMES[draft.month];
-  const bg = solidOf(theme.bg);
+  // The ticket GIFs are drawn on this exact colour, so they sit on it seamlessly.
+  const bg = themeSolid(draft.month);
   const ink = theme.ink;
   // Two tickets side by side on a desktop; on a phone the blocks wrap to one per
   // row instead of making the reader scroll sideways (inline-block, not a table row).
   const cards = draft.people
-    .map((p, i) => `<div style="display:inline-block;vertical-align:top;width:${COL}px;max-width:100%;margin:0 6px 14px 6px;text-align:left;">${ticket(p, i, draft)}</div>`)
+    .map((p, i) => `<div style="display:inline-block;vertical-align:top;width:${TICKET_GIF.width}px;max-width:100%;margin:0 2px 6px 2px;">${ticket(p, draft, ticketUrl(i), pageUrl, ink)}</div>`)
     .join("");
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(draft.subject)}</title></head>
