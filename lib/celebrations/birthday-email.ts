@@ -91,7 +91,6 @@ export function buildBirthdayEmailHtml({ draft, pageUrl, bannerUrl }: { draft: M
       <div style="font-family:${FONT};font-size:12px;color:${ink};opacity:0.8;margin-top:10px;">Watch everyone's ticket swing on the ${esc(theme.title)} page.</div>
     </td></tr>
   </table>
-  <div style="font-family:${FONT};font-size:12px;color:#5b6b7a;margin-top:14px;">With love from your SkyShare HR team</div>
 </td></tr>
 </table>
 </body></html>`;
@@ -102,5 +101,5 @@ export function buildBirthdayEmailText({ draft, pageUrl }: { draft: MonthlyDraft
     const dept = primaryDepartment(p.department);
     return `${draft.monthName.slice(0, 3)} ${p.day} - ${p.name}${dept ? ` (${dept})` : ""}`;
   });
-  return `${draft.intro}\n\n${lines.join("\n")}\n\nSee the celebration: ${pageUrl}\n\nWith love from your SkyShare HR team`;
+  return `${draft.intro}\n\n${lines.join("\n")}\n\nSee the celebration: ${pageUrl}`;
 }
