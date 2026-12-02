@@ -1,0 +1,1171 @@
+/*
+ * Boarding pass lab, set 4: a theme for every month (his idea, Dec 1 2026:
+ * December holiday, February love, April rain, May flowers... "I still want
+ * the movement"). Same rules: 4px corners on boxes, circles only for round
+ * things, everything stops under prefers-reduced-motion (bottom of the file).
+ */
+.stage {
+  position: relative;
+  overflow: hidden;
+  height: 280px;
+  border-radius: 4px;
+  font-family: var(--font-inter), -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; /* the app font (app/layout.tsx), not Arial */
+  container-type: inline-size;
+}
+.head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 0;
+}
+.title {
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1.1;
+}
+.tagline {
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+.count {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #0d2c43;
+}
+
+/* ---------- particles ---------- */
+.particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.particle {
+  position: absolute;
+  top: -30px;
+  line-height: 1;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.fall {
+  animation-name: fall;
+}
+@keyframes fall {
+  0% { transform: translate(0, 0) rotate(0); }
+  50% { transform: translate(18px, 170px) rotate(160deg); }
+  100% { transform: translate(-8px, 340px) rotate(320deg); }
+}
+.rise {
+  top: auto;
+  bottom: -30px;
+  animation-name: rise;
+}
+@keyframes rise {
+  0% { transform: translate(0, 0) scale(0.8); opacity: 0; }
+  10% { opacity: 1; }
+  50% { transform: translate(-14px, -170px) scale(1); }
+  100% { transform: translate(10px, -340px) scale(1.1); opacity: 0.2; }
+}
+.across {
+  left: -60px !important;
+  animation-name: across;
+}
+@keyframes across {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100cqw + 120px)); }
+}
+.twinkle {
+  top: auto;
+  animation-name: twinkle;
+  animation-timing-function: ease-in-out;
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.7); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.rain {
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: linear-gradient(transparent, rgba(255, 255, 255, 0.85));
+  animation-name: rain;
+}
+@keyframes rain {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-30px, 340px); }
+}
+.trail {
+  display: inline-block;
+  width: 70px;
+  height: 3px;
+  margin-right: 2px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9));
+}
+
+/* ---------- decorations ---------- */
+.deco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+.lights {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58px;
+  display: flex;
+  justify-content: space-around;
+  border-top: 2px solid rgba(0, 0, 0, 0.45);
+}
+.bulb {
+  width: 10px;
+  height: 14px;
+  margin-top: 1px;
+  border-radius: 50%;
+  animation: bulb 1.6s ease-in-out infinite;
+}
+@keyframes bulb {
+  0%, 100% { opacity: 1; box-shadow: 0 0 10px 3px currentColor; }
+  50% { opacity: 0.35; box-shadow: none; }
+}
+.sun {
+  position: absolute;
+  right: 24px;
+  top: 16px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff3b0 0 40%, #ffd23f 41% 60%, transparent 61%),
+    repeating-conic-gradient(rgba(255, 210, 63, 0.9) 0 10deg, transparent 10deg 30deg);
+  animation: spin 14s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.moon {
+  position: absolute;
+  right: 26px;
+  top: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  box-shadow: -8px 5px 0 0 #f0eee9;
+}
+.rainbowDraw {
+  stroke-dasharray: 520;
+  stroke-dashoffset: 520;
+  animation: draw 2.6s ease-out 0.3s forwards;
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+.waves {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 46px;
+  animation: waves 6s linear infinite;
+}
+.waves2 {
+  bottom: -6px;
+  opacity: 0.6;
+  animation-duration: 9s;
+  animation-direction: reverse;
+}
+@keyframes waves {
+  to { transform: translateX(-50%); }
+}
+.ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-around;
+  font-size: 24px;
+  line-height: 1;
+}
+.sway {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  animation: sway 2.6s ease-in-out infinite;
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+.ripple {
+  position: absolute;
+  bottom: 10px;
+  width: 40px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  animation: ripple 2s ease-out infinite;
+}
+@keyframes ripple {
+  from { transform: scale(0.2); opacity: 1; }
+  to { transform: scale(1.8); opacity: 0; }
+}
+.burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.spark {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: sparkFly 2.4s ease-out infinite;
+}
+@keyframes sparkFly {
+  0% { transform: translate(0, 0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), calc(var(--dy) + 24px)); opacity: 0; }
+}
+.banner {
+  position: absolute;
+  left: 50%;
+  top: 62px;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  border-radius: 4px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  animation: bannerWave 3s ease-in-out infinite;
+}
+@keyframes bannerWave {
+  0%, 100% { transform: translateX(-50%) rotate(-2deg); }
+  50% { transform: translateX(-50%) rotate(2deg); }
+}
+
+/* ---------- the belt of birthdays ---------- */
+.beltWrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 40px;
+  z-index: 2;
+}
+.hangWrap {
+  top: 58px;
+  bottom: auto;
+}
+.track {
+  display: flex;
+  align-items: flex-start;
+  width: max-content;
+  animation: loopX linear infinite;
+}
+.stage:hover .track,
+.stage:hover .particle {
+  animation-play-state: paused;
+}
+@keyframes loopX {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.item {
+  position: relative;
+  width: 140px;
+  margin-right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.topper {
+  font-size: 30px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.string {
+  width: 1px;
+  height: 22px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.ornament {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  margin-bottom: 4px;
+  box-shadow: inset -5px -6px 0 rgba(0, 0, 0, 0.2), inset 4px 4px 0 rgba(255, 255, 255, 0.35);
+  position: relative;
+}
+.ornamentCap {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 6px;
+  margin-left: -5px;
+  border-radius: 2px;
+  background: #c9a23a;
+}
+.tag {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0d2c43;
+  border-top: 4px solid var(--accent, #eaaa00);
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.45);
+}
+.tagName {
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tagRole {
+  font-size: 10px;
+  color: #466481;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tagDate {
+  font-size: 11px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+/* item motions */
+.mSwing {
+  transform-origin: 50% 0;
+  animation: mSwing 2.8s ease-in-out infinite;
+}
+@keyframes mSwing {
+  0%, 100% { transform: rotate(5deg); }
+  50% { transform: rotate(-5deg); }
+}
+.mBob {
+  animation: mBob 2.4s ease-in-out infinite;
+}
+@keyframes mBob {
+  50% { transform: translateY(-6px); }
+}
+.mFloat {
+  animation: mFloat 3.6s ease-in-out infinite;
+}
+@keyframes mFloat {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-12px) rotate(2deg); }
+}
+.mSway {
+  transform-origin: 50% 100%;
+  animation: mSway 3s ease-in-out infinite;
+}
+@keyframes mSway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+.mWobble {
+  animation: mWobble 2s ease-in-out infinite;
+}
+@keyframes mWobble {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-4deg); }
+  75% { transform: rotate(4deg); }
+}
+.mGrow .topper {
+  transform-origin: 50% 100%;
+  animation: mGrow 3.2s ease-in-out infinite;
+}
+@keyframes mGrow {
+  0%, 100% { transform: scale(0.75) rotate(-6deg); }
+  50% { transform: scale(1.1) rotate(6deg); }
+}
+.mTilt {
+  animation: mTilt 2.6s ease-in-out infinite;
+}
+@keyframes mTilt {
+  0%, 100% { transform: rotate(-6deg) translateY(0); }
+  50% { transform: rotate(4deg) translateY(-8px); }
+}
+
+.today .tag {
+  box-shadow: 0 0 0 3px #eaaa00, 0 0 22px 6px rgba(234, 170, 0, 0.75);
+}
+.todayBadge {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #eaaa00;
+  color: #0d2c43;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  z-index: 3;
+}
+.empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 70px;
+  z-index: 2;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Phones: the tagline is already above the card, and a wrapped title would
+   run into the lights and the hanging tags. */
+@container (max-width: 480px) {
+  .title {
+    font-size: 15px;
+  }
+  .tagline {
+    display: none;
+  }
+  .banner {
+    top: 46px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage *,
+  .stage *::before,
+  .stage *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ======================================================================
+   Bigger employee cards (Dec 1 2026, his list): the WHOLE name always shows
+   (it wraps, never ellipsis, never clipped), the primary department, the
+   birthday, and bigger cards overall. Five styles to compare + the original.
+   ====================================================================== */
+.stageBig {
+  height: 380px;
+}
+.itemBig {
+  width: 236px;
+  margin-right: 22px;
+}
+.card {
+  width: 100%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.97);
+  color: #0d2c43;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.55);
+  overflow: visible;
+}
+.cName {
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin: 2px 0 6px;
+}
+.cDept {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  overflow-wrap: anywhere;
+}
+.cWord {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.cDate {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.cBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px 12px 12px;
+}
+
+/* A. Boarding stub */
+.cStub {
+  display: flex;
+  align-items: stretch;
+}
+.cStubMain {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 10px 12px 12px;
+}
+.cStubSide {
+  width: 64px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  border-left: 2px dashed rgba(255, 255, 255, 0.7);
+  border-radius: 0 4px 4px 0;
+}
+.cMon {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+.cDay {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+}
+.cCake {
+  font-size: 16px;
+  margin-top: 2px;
+}
+
+/* B. Big date */
+.cBigBand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: #fff;
+  border-radius: 4px 4px 0 0;
+}
+.cBigDay {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+}
+.cBigMon {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* C. Luggage tag */
+.cTag {
+  position: relative;
+  padding: 26px 14px 12px;
+  clip-path: polygon(18% 0, 82% 0, 100% 12%, 100% 100%, 0 100%, 0 12%);
+}
+.cHole {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px #0d2c43;
+}
+.cStripe {
+  margin: 4px -14px 0;
+  padding: 5px 14px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+/* D. Postcard */
+.cPost {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  background: #fdfaf2;
+  border: 3px dashed;
+}
+.cScript {
+  font-family: "Segoe Script", "Brush Script MT", cursive;
+  font-size: 14px;
+  color: #22406a;
+}
+.cStamp {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  transform: rotate(-12deg);
+}
+.cStamp strong {
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* E. ID badge */
+.cBadgeTop {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 0;
+  height: 34px;
+  border-radius: 4px 4px 0 0;
+}
+.cInitials {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #fff;
+  color: #0d2c43;
+  border: 3px solid var(--accent, #eaaa00);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+}
+.cBadge .cBody {
+  padding-top: 26px;
+}
+
+/* Phones: the cards stay readable, a little narrower. */
+@container (max-width: 480px) {
+  .itemBig {
+    width: 210px;
+    margin-right: 16px;
+  }
+}
+
+/* ======================================================================
+   A+ refined boarding stub (Dec 1 2026, his notes): every card the SAME
+   width and height (sized from the widest name in the year), name on one
+   line or two, date on the right, smaller department, greeting off or a
+   random one in small print. Four stub looks to compare.
+   ====================================================================== */
+.stub2 {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.stub2Main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 14px;
+}
+.stub2Word {
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+.stub2Name {
+  font-weight: 800;
+  line-height: 1.25;
+  display: flex;
+  flex-direction: column;
+}
+.oneLine {
+  white-space: nowrap;
+}
+.stub2Foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.stub2Dept {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.stub2Side {
+  width: 70px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-left: 2px dashed rgba(255, 255, 255, 0.75);
+}
+.stub2Outline {
+  border: 2px solid;
+  background: #fff;
+}
+.stub2Outline .stub2Side {
+  border-left: 2px dashed;
+}
+.stub2Punched .stub2Side {
+  border-left: 0;
+}
+.notchTop,
+.notchBottom {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(13, 44, 67, 0.55);
+  z-index: 2;
+}
+.notchTop {
+  top: -9px;
+}
+.notchBottom {
+  bottom: -9px;
+}
+.barcode {
+  display: inline-block;
+  flex: 1 1 64px;
+  min-width: 0;
+  max-width: 64px;
+  height: 16px;
+  background: repeating-linear-gradient(90deg, #0d2c43 0 2px, transparent 2px 3px, #0d2c43 3px 4px, transparent 4px 7px, #0d2c43 7px 10px, transparent 10px 11px);
+  opacity: 0.8;
+}
+
+/* ======================================================================
+   Refined cards, round 2 (Dec 1 2026): cards stay LEVEL (tilted cards read
+   as different sizes), the theme motion moves to the decoration above;
+   department as quiet text; the refined postcard.
+   ====================================================================== */
+.mLevel {
+  animation: mLevel 3.2s ease-in-out infinite;
+}
+@keyframes mLevel {
+  50% { transform: translateY(-5px); }
+}
+.topperWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.deptText {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #466481;
+  white-space: nowrap;
+  line-height: 15px;
+}
+.post2 {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  background: #fdfaf2;
+  border: 3px dashed;
+}
+.post2Script {
+  font-family: "Segoe Script", "Brush Script MT", cursive;
+  color: #22406a;
+  white-space: nowrap;
+  line-height: 1.6;
+}
+.post2Side {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.post2Stamp {
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  transform: rotate(-12deg);
+}
+.post2Stamp strong {
+  line-height: 1;
+  letter-spacing: 0;
+}
+.paused,
+.paused * {
+  animation-play-state: paused !important;
+}
+
+/* Round 4 (Dec 1 2026): 50% taller cards, bigger names, more space between
+   the lines. The name line height is set in the component (NAME_LINE). */
+.stub2Name {
+  line-height: 1.45;
+}
+.stub2Word {
+  margin-bottom: 8px;
+}
+.stub2Foot {
+  margin-top: 10px;
+}
+.deptText {
+  font-size: 12px;
+  line-height: 16px;
+}
+.post2Script {
+  line-height: 2;
+}
+.stub2Side .cMon {
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+.stub2Side .cCake {
+  font-size: 18px;
+  margin-top: 4px;
+}
+
+/* ======================================================================
+   Round 5 (Dec 1 2026, "the sizing does not look good"): fixed card shapes
+   (ticket 330x150, postcard 350x170), names sized to fit the card, tight
+   first/last name leading with clear space before the department, a real
+   postage stamp, and decorations resting ON the card's top edge.
+   ====================================================================== */
+.v5Stage {
+  height: 360px;
+}
+.v5Belt {
+  top: 104px;
+  bottom: auto;
+}
+.v5Topper {
+  position: relative;
+  z-index: 2;
+  margin-bottom: -16px;
+}
+.v5Ticket,
+.v5Post {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.v5Post {
+  background: #fdfaf2;
+  border: 2px dashed;
+}
+.v5Text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 0 0 18px;
+}
+.v5Kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #8a99a8;
+  margin-bottom: 8px;
+  white-space: nowrap;
+}
+.v5Script {
+  font-family: "Segoe Script", "Brush Script MT", cursive;
+  font-size: 14px;
+  color: #22406a;
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+.v5Name {
+  font-weight: 800;
+  line-height: 1.1;
+  display: flex;
+  flex-direction: column;
+  color: #0d2c43;
+  letter-spacing: -0.2px;
+}
+.v5Foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.v5Dept {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #6a7d90;
+  white-space: nowrap;
+  margin-top: 12px;
+}
+.v5Foot .v5Dept {
+  margin-top: 0;
+}
+.v5Side {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-left: 2px dashed rgba(255, 255, 255, 0.75);
+}
+.v5Mon {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+.v5Day {
+  font-weight: 900;
+  line-height: 1;
+  margin: 2px 0 4px;
+}
+.v5Cake {
+  font-size: 16px;
+}
+.v5PostSide {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: 14px;
+}
+.v5Stamp {
+  /* A postage stamp: solid colour, a dashed white perforation line just inside
+     the edge (a mask punched holes across the whole stamp and hid the date). */
+  width: 58px;
+  height: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  outline: 2px dashed rgba(255, 255, 255, 0.9);
+  outline-offset: -6px;
+  box-shadow: 0 2px 6px -2px rgba(13, 44, 67, 0.45);
+}
+.v5StampMon {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+.v5StampDay {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+}
+.v5Postmark {
+  position: absolute;
+  top: 62px;
+  left: 2px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 2px solid;
+  opacity: 0.6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  transform: rotate(-16deg);
+}
+
+/* Round 6 (Dec 1 2026, ticket on two lines picked for now): department a little
+   lower, a bigger bulb, and cards that DANGLE from it, each on its own swing. */
+.v5Ticket .v5Foot {
+  margin-top: 20px;
+}
+.v5Ornament {
+  width: 42px;
+  height: 42px;
+}
+.v5OrnamentCap {
+  top: -7px;
+  width: 14px;
+  height: 8px;
+  margin-left: -7px;
+}
+/* The card swings from the top of its string; swing size, speed and start
+   point come per card from --amp, --dur and --delay; two curves so the swings
+   are not all the same shape. */
+.dangleA,
+.dangleB {
+  transform-origin: 50% 0;
+  animation-duration: var(--dur, 3.4s);
+  animation-delay: var(--delay, 0s) !important;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+.dangleA {
+  animation-name: dangleA;
+}
+.dangleB {
+  animation-name: dangleB;
+}
+@keyframes dangleA {
+  from { transform: rotate(calc(var(--amp, 4deg) * -1)); }
+  to { transform: rotate(var(--amp, 4deg)); }
+}
+@keyframes dangleB {
+  0% { transform: rotate(calc(var(--amp, 4deg) * -1)); }
+  55% { transform: rotate(calc(var(--amp, 4deg) * 0.35)); }
+  100% { transform: rotate(var(--amp, 4deg)); }
+}
+/* Room to swing: neighbours never touch at full swing. */
+.dangleGap {
+  margin-right: 64px !important;
+}
+
+/* Round 7 (Dec 1 2026, his note): "the top of the first name and the bottom of
+   the last name are centered in the card space". The NAME sits in the middle
+   row of a three-row grid whose outer rows are equal, so the name block is
+   exactly centred; the label hangs in the space above it and the department in
+   the space below, instead of the three being centred as one group. With Inter
+   at line-height 1.1 the gap from the line top to the capital tops (0.19em)
+   equals the gap from the baseline to the line bottom (0.19em), so centring the
+   block centres capital-top to baseline. */
+.v5Text {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-content: stretch;
+}
+.v5Text > .v5Kicker,
+.v5Text > .v5Script {
+  align-self: end;
+}
+.v5Text > .v5Name {
+  grid-row: 2;
+}
+.v5Text > .v5Foot,
+.v5Text > .v5Dept {
+  grid-row: 3;
+  align-self: start;
+}
+.v5Name {
+  line-height: 1.1;
+}
+/* Measured (headless, all 498 refined cards): Inter's capitals sit ~0.043em
+   higher than its line metrics predict, so the capital tops were ~1.3px closer to
+   the card top than the baseline was to the bottom. Nudge the name down by that. */
+.v5Text > .v5Name {
+  position: relative;
+  top: 0.043em;
+}
+
+/* Round 8 (Dec 1 2026, his note): one margin M on three sides — card left edge
+   to the text, card top to the CAPITAL tops of the top line, and the bottom of
+   the capitals (the baseline) of the department line to the card bottom — with
+   the name still centred capital-top to baseline. M = 18px, the existing left
+   margin. Each outer line is set at line-height 1 and trimmed by Inter's
+   capital-top / baseline offsets (0.137em at line-height 1) so M is measured
+   to the letters, not to the invisible line box around them. */
+.v5Text {
+  padding-top: 18px !important;
+  padding-bottom: 18px !important;
+  padding-left: 18px !important;
+}
+.v5Text > .v5Kicker,
+.v5Text > .v5Script {
+  align-self: start;
+  line-height: 1;
+  margin: -0.137em 0 0;
+}
+.v5Text > .v5Foot {
+  align-self: end;
+  align-items: flex-end;
+  margin: 0;
+}
+.v5Text > .v5Dept,
+.v5Text > .v5Foot > .v5Dept {
+  align-self: end;
+  display: block;
+  line-height: 1;
+  margin: 0 0 -0.136em;
+}
+/* Fine-tune from measurement (all 498 cards, 3 widths): the top line's capitals
+   sat 0.4px high and the department baseline 0.5px high; the postcard's 2px
+   dashed border was adding 2px to its left and bottom margins, and its script
+   face needs no trim at the top. */
+.v5Text > .v5Kicker {
+  margin-top: -0.097em;
+}
+.v5Text > .v5Dept,
+.v5Text > .v5Foot > .v5Dept {
+  margin-bottom: -0.181em;
+}
+.v5Post > .v5Text {
+  padding-top: 16px !important;
+  padding-bottom: 16px !important;
+  padding-left: 16px !important;
+}
+.v5Post > .v5Text > .v5Script {
+  margin-top: 0;
+}
+
+/* Round 9 (Dec 1 2026, his ask): every month's icons hang "on a thin wire like
+   ornaments in december". The wire sits where December's light string does
+   (58px down) and every card hangs from it on a short string. Wire and strings
+   take the theme's text colour, so they show on light skies and dark ones. */
+.wire {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.4;
+  z-index: 1;
+  pointer-events: none;
+}
+.v5Topper .string {
+  background: currentColor;
+  opacity: 0.55;
+}
+/* November's "Thankful for you" banner sat on the wire; it moves to the bottom. */
+.v5Stage .banner {
+  top: auto;
+  bottom: 14px;
+}
+
+/* Round 10 (Dec 1 2026, his ask): "make the wire sway a little with the cards".
+   The wire (or December's lights) and the row of hanging cards share ONE slow
+   motion — a 3px rise and fall with a slight tilt — from the same pivot (the
+   middle of the wire), so every string stays attached while each card keeps its
+   own dangle on top. */
+.wireSway {
+  transform-origin: 50% 0;
+  animation: wireSway 5.2s ease-in-out infinite;
+}
+@keyframes wireSway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(2px) rotate(0.35deg); }
+  50% { transform: translateY(3px) rotate(0deg); }
+  75% { transform: translateY(1.5px) rotate(-0.35deg); }
+}

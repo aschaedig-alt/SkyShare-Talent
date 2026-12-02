@@ -23,7 +23,8 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   // /rate/ is the hiring manager's no-login 90-day rating link (feedback cmwcq16o7).
   // /signoff/ is a hiring manager's no-login Quality of Hire sign-off (Nov 21 2026).
   // /store/ is an employee's personal party-store pre-order link (Nov 24 2026).
-  if (pathname.startsWith("/book") || pathname.startsWith("/r/") || pathname.startsWith("/welcome") || pathname.startsWith("/rate/") || pathname.startsWith("/signoff/") || pathname.startsWith("/christmas") || pathname.startsWith("/store/")) {
+  // /celebrate/ is the monthly birthday email's live page, opened by every employee (Dec 1 2026).
+  if (pathname.startsWith("/book") || pathname.startsWith("/r/") || pathname.startsWith("/welcome") || pathname.startsWith("/rate/") || pathname.startsWith("/signoff/") || pathname.startsWith("/christmas") || pathname.startsWith("/store/") || pathname.startsWith("/celebrate/")) {
     return (
       <div className="min-h-screen bg-[var(--skyshare-page)] text-brand-black dark:text-slate-100">{children}</div>
     );

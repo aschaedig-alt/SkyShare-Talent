@@ -1,0 +1,716 @@
+/*
+ * Boarding pass lab, set 2. Same rules as set 1: 4px corners on anything that
+ * is a box, circles only for round things, everything stops under
+ * prefers-reduced-motion (bottom of the file).
+ */
+.wrap {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  font-family: var(--font-inter), -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; /* the app font (app/layout.tsx), not Arial */
+  color: #0d2c43;
+}
+.label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.big {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+/* ---------- 11. Luggage tag ---------- */
+.tagStage {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+.tagSwing {
+  transform-origin: 50% 0;
+  animation: swing 3.2s ease-in-out infinite;
+}
+@keyframes swing {
+  0%, 100% { transform: rotate(6deg); }
+  50% { transform: rotate(-6deg); }
+}
+.tagString {
+  width: 2px;
+  height: 34px;
+  margin: 0 auto;
+  background: #8a6d3b;
+}
+.tag {
+  position: relative;
+  width: 260px;
+  max-width: 100%;
+  padding: 34px 18px 18px;
+  background: #eaaa00;
+  color: #0d2c43;
+  clip-path: polygon(22% 0, 78% 0, 100% 14%, 100% 100%, 0 100%, 0 14%);
+  border-radius: 4px;
+}
+.tagHole {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: #f4f6f9;
+  box-shadow: inset 0 0 0 3px #0d2c43;
+}
+.tagStripe {
+  margin: 10px -18px;
+  padding: 6px 18px;
+  background: #0d2c43;
+  color: #eaaa00;
+  font-weight: 800;
+  letter-spacing: 3px;
+  font-size: 12px;
+}
+
+/* ---------- 12. Cockpit HUD ---------- */
+.hud {
+  position: relative;
+  overflow: hidden;
+  height: 200px;
+  border-radius: 4px;
+  background: radial-gradient(ellipse at center, #0b2016 0%, #030a06 100%);
+  color: #39ff88;
+  font-family: "Courier New", Courier, monospace;
+  text-shadow: 0 0 6px rgba(57, 255, 136, 0.8);
+}
+.hud::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(57, 255, 136, 0.06) 0 1px, transparent 1px 3px);
+  animation: scan 6s linear infinite;
+  pointer-events: none;
+}
+@keyframes scan {
+  to { background-position: 0 60px; }
+}
+.horizon {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: 50%;
+  height: 0;
+  border-top: 2px solid #39ff88;
+  animation: bank 5s ease-in-out infinite;
+}
+@keyframes bank {
+  0%, 100% { transform: rotate(-7deg) translateY(6px); }
+  50% { transform: rotate(7deg) translateY(-6px); }
+}
+.ladder {
+  position: absolute;
+  left: 50%;
+  width: 60px;
+  margin-left: -30px;
+  border-top: 1px dashed rgba(57, 255, 136, 0.6);
+}
+.hudCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  z-index: 1;
+}
+.hudName {
+  font-size: 20px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-left: 2px solid #39ff88;
+  border-right: 2px solid #39ff88;
+}
+.hudCorner {
+  position: absolute;
+  font-size: 11px;
+  z-index: 1;
+}
+.blinkSlow {
+  animation: blinkSlow 1.6s steps(2, start) infinite;
+}
+@keyframes blinkSlow {
+  to { visibility: hidden; }
+}
+
+/* ---------- 13. Window seat ---------- */
+.cabin {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 4px;
+  background: linear-gradient(#f3efe6, #e7e1d3);
+}
+.windowSvg {
+  flex-shrink: 0;
+  width: 120px;
+  height: 160px;
+}
+.cloud {
+  animation: cloudPass 6s linear infinite;
+}
+@keyframes cloudPass {
+  from { transform: translateX(120px); }
+  to { transform: translateX(-140px); }
+}
+.shade {
+  animation: shadeUp 1.6s ease-in-out 0.4s both;
+}
+@keyframes shadeUp {
+  from { transform: translateY(0); }
+  to { transform: translateY(-130px); }
+}
+
+/* ---------- 14. Neon ---------- */
+.neon {
+  padding: 22px 16px;
+  border-radius: 4px;
+  text-align: center;
+  background-color: #2a1d1a;
+  background-image: repeating-linear-gradient(0deg, transparent 0 22px, rgba(0, 0, 0, 0.45) 22px 24px),
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.45) 46px 48px);
+}
+.neonLine {
+  font-family: "Brush Script MT", "Segoe Script", cursive;
+  font-size: 34px;
+  line-height: 1.2;
+}
+.neonChar {
+  display: inline-block;
+  animation: flickerOn 1.8s both;
+}
+@keyframes flickerOn {
+  0% { opacity: 0.1; text-shadow: none; }
+  10% { opacity: 1; }
+  12% { opacity: 0.2; }
+  20% { opacity: 1; }
+  23% { opacity: 0.3; }
+  30%, 100% { opacity: 1; }
+}
+.neonPink {
+  color: #ffd6f2;
+  text-shadow: 0 0 4px #ff4fc3, 0 0 12px #ff4fc3, 0 0 26px #ff4fc3;
+}
+.neonBlue {
+  color: #d9f4ff;
+  text-shadow: 0 0 4px #3cc8ff, 0 0 12px #3cc8ff, 0 0 26px #3cc8ff;
+  font-family: var(--font-inter), -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; /* the app font (app/layout.tsx), not Arial */
+  font-size: 15px;
+  letter-spacing: 3px;
+}
+.buzz {
+  animation: buzz 4s infinite;
+}
+@keyframes buzz {
+  0%, 92%, 100% { opacity: 1; }
+  93% { opacity: 0.4; }
+  95% { opacity: 1; }
+  96% { opacity: 0.5; }
+}
+
+/* ---------- 15. Airmail postcard ---------- */
+.airmail {
+  padding: 8px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(135deg, #c2252b 0 12px, #fff 12px 20px, #2b5fb3 20px 32px, #fff 32px 40px);
+  background-size: 200% 200%;
+  animation: march 6s linear infinite;
+}
+@keyframes march {
+  to { background-position: 113px 0; }
+}
+.card {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  min-height: 160px;
+  padding: 16px;
+  background: #fdfaf2;
+  border-radius: 4px;
+}
+.cardText {
+  flex: 1;
+  min-width: 0;
+  padding-right: 44px;
+}
+.script {
+  font-family: "Segoe Script", "Brush Script MT", cursive;
+  font-size: 15px;
+  color: #22406a;
+}
+.stamp {
+  width: 64px;
+  height: 78px;
+  flex-shrink: 0;
+  padding: 6px;
+  background: #fff;
+  -webkit-mask: radial-gradient(circle 4px at 4px 4px, #0000 98%, #000) -4px -4px / 10px 10px;
+  mask: radial-gradient(circle 4px at 4px 4px, #0000 98%, #000) -4px -4px / 10px 10px;
+}
+.stampInner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(#a6c9e7, #466481);
+  color: #fff;
+  font-size: 22px;
+}
+.postmark {
+  position: absolute;
+  right: 34px;
+  top: 58px;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  border: 2px solid rgba(34, 64, 106, 0.55);
+  color: rgba(34, 64, 106, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  animation: postmark 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) 0.8s both;
+}
+@keyframes postmark {
+  from { transform: scale(2.4) rotate(40deg); opacity: 0; }
+  to { transform: scale(1) rotate(-14deg); opacity: 1; }
+}
+
+/* ---------- 16. Radar ---------- */
+.radarRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.radar {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0c3324 0%, #061a12 70%);
+  box-shadow: inset 0 0 0 2px #2bd47a;
+  overflow: hidden;
+}
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(43, 212, 122, 0.4);
+}
+.sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(43, 212, 122, 0.55), rgba(43, 212, 122, 0) 70deg);
+  animation: spin 3s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.blip {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: #eaaa00;
+  box-shadow: 0 0 10px 3px rgba(234, 170, 0, 0.8);
+  animation: blip 3s ease-out infinite;
+}
+@keyframes blip {
+  0%, 10% { opacity: 0.2; transform: scale(0.6); }
+  14% { opacity: 1; transform: scale(1.5); }
+  100% { opacity: 0.3; transform: scale(1); }
+}
+.radarCard {
+  min-width: 0;
+  padding: 12px 14px;
+  border-left: 3px solid #2bd47a;
+  background: #fff;
+  border-radius: 4px;
+}
+
+/* ---------- 17. Runway ---------- */
+.runwayStage {
+  position: relative;
+  height: 210px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: linear-gradient(#0d2c43 0%, #1e4a6b 45%, #2a2f35 45%, #1d2126 100%);
+  perspective: 300px;
+}
+.runway {
+  position: absolute;
+  left: 50%;
+  bottom: -40px;
+  width: 180px;
+  height: 260px;
+  margin-left: -90px;
+  background: #3a3f46;
+  transform: rotateX(62deg);
+  transform-origin: bottom center;
+}
+.centerline {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+  background: repeating-linear-gradient(#fff 0 22px, transparent 22px 44px);
+  animation: taxi 1s linear infinite;
+}
+@keyframes taxi {
+  to { background-position: 0 44px; }
+}
+.runwayText {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 120px;
+  text-align: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 2px;
+}
+.light {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff7c2;
+  box-shadow: 0 0 8px 2px #ffe28a;
+  opacity: 0.15;
+  animation: chase 1.2s linear infinite;
+}
+@keyframes chase {
+  0%, 20% { opacity: 1; }
+  40%, 100% { opacity: 0.15; }
+}
+.runwayHead {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #fff;
+  z-index: 1;
+}
+
+/* ---------- 18. Constellation ---------- */
+.sky {
+  border-radius: 4px;
+  background: radial-gradient(ellipse at 30% 20%, #1e3a5c, #050f18 75%);
+}
+.draw {
+  stroke-dasharray: 600;
+  stroke-dashoffset: 600;
+  animation: drawLine 3.4s ease-in-out 0.3s forwards;
+}
+@keyframes drawLine {
+  to { stroke-dashoffset: 0; }
+}
+.twinkle {
+  animation: tw 2.2s ease-in-out infinite;
+}
+@keyframes tw {
+  50% { opacity: 0.25; }
+}
+.fadeIn {
+  opacity: 0;
+  animation: fadeIn 1s ease-out 2.6s forwards;
+}
+@keyframes fadeIn {
+  to { opacity: 1; }
+}
+
+/* ---------- 19. Tri-fold unfold ---------- */
+.fold {
+  display: flex;
+  perspective: 900px;
+}
+.panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 150px;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #d5dde6;
+  backface-visibility: hidden;
+}
+.panelLeft {
+  transform-origin: right center;
+  animation: unfoldL 0.9s ease-out 0.4s both;
+  border-radius: 4px 0 0 4px;
+  background: #0d2c43;
+  color: #fff;
+}
+.panelRight {
+  transform-origin: left center;
+  animation: unfoldR 0.9s ease-out 1.2s both;
+  border-radius: 0 4px 4px 0;
+  background: #fbf6e6;
+}
+@keyframes unfoldL {
+  from { transform: rotateY(-178deg); }
+  to { transform: rotateY(0); }
+}
+@keyframes unfoldR {
+  from { transform: rotateY(178deg); }
+  to { transform: rotateY(0); }
+}
+
+/* ---------- 20. Baggage carousel (whole month) ---------- */
+.belt {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 0 26px;
+  border-radius: 4px;
+  background: linear-gradient(#e3e8ee, #cfd7e0);
+}
+.beltTrack {
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  animation: belt linear infinite;
+}
+@keyframes belt {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.belt:hover .beltTrack {
+  animation-play-state: paused;
+}
+.beltRail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #2a2f35 0 18px, #3a4048 18px 20px);
+  animation: rail 0.8s linear infinite;
+}
+@keyframes rail {
+  to { background-position: -20px 0; }
+}
+.bag {
+  position: relative;
+  width: 150px;
+  flex-shrink: 0;
+  padding: 12px 12px 10px;
+  border-radius: 4px;
+  color: #fff;
+  animation: bob 2.4s ease-in-out infinite;
+}
+@keyframes bob {
+  50% { transform: translateY(-3px) rotate(-1deg); }
+}
+.bagHandle {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 44px;
+  height: 10px;
+  margin-left: -22px;
+  border: 3px solid currentColor;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  opacity: 0.8;
+}
+.bagTag {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #fff;
+  color: #0d2c43;
+}
+
+/* ---------- M7. Champagne toast ---------- */
+.glassL {
+  transform-origin: 70px 150px;
+  animation: clinkL 2.4s ease-in-out infinite;
+}
+.glassR {
+  transform-origin: 150px 150px;
+  animation: clinkR 2.4s ease-in-out infinite;
+}
+@keyframes clinkL {
+  0%, 100% { transform: rotate(-4deg); }
+  40%, 55% { transform: rotate(14deg); }
+}
+@keyframes clinkR {
+  0%, 100% { transform: rotate(4deg); }
+  40%, 55% { transform: rotate(-14deg); }
+}
+.bubble {
+  animation: rise 2.4s ease-in infinite;
+}
+@keyframes rise {
+  from { transform: translateY(0); opacity: 0.9; }
+  to { transform: translateY(-50px); opacity: 0; }
+}
+.sparkStar {
+  transform-origin: 110px 40px;
+  animation: pop 2.4s ease-out infinite;
+}
+@keyframes pop {
+  0%, 40% { transform: scale(0); opacity: 0; }
+  50% { transform: scale(1.2); opacity: 1; }
+  70%, 100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* ---------- M8. Engraved plaque ---------- */
+.plaque {
+  position: relative;
+  overflow: hidden;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 22px;
+  border-radius: 4px;
+  text-align: center;
+  background: linear-gradient(135deg, #8a6a1f, #e9c868 30%, #b8902e 55%, #f3dc8e 75%, #9c7624);
+  box-shadow: inset 0 0 0 3px rgba(60, 40, 0, 0.35), 0 10px 24px -12px rgba(13, 44, 67, 0.5);
+  color: #3b2a00;
+}
+.engrave {
+  display: inline-block;
+  clip-path: inset(0 100% 0 0);
+  animation: engrave 2.4s steps(24) 0.3s forwards;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5), 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+.engrave2 {
+  animation-delay: 2.5s;
+  animation-duration: 1.4s;
+}
+@keyframes engrave {
+  to { clip-path: inset(0 0 0 0); }
+}
+.plaqueShine {
+  position: absolute;
+  inset: -50%;
+  background: linear-gradient(115deg, transparent 45%, rgba(255, 255, 255, 0.6) 50%, transparent 55%);
+  animation: plaqueShine 4s ease-in-out 3.6s infinite;
+  pointer-events: none;
+}
+@keyframes plaqueShine {
+  from { transform: translateX(-40%); }
+  50%, to { transform: translateX(40%); }
+}
+
+/* ---------- M9. Fireworks ---------- */
+.night {
+  position: relative;
+  height: 200px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: linear-gradient(#050f18, #0d2c43 70%, #1d2126 70%);
+}
+.burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.spark {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: sparkFly 2.2s ease-out infinite;
+}
+@keyframes sparkFly {
+  0% { transform: translate(0, 0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), calc(var(--dy) + 30px)); opacity: 0; }
+}
+.nightText {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  text-align: center;
+  color: #fff;
+}
+
+/* ---------- M10. Medal ---------- */
+.medalDrop {
+  transform-origin: 110px 0;
+  animation: medalDrop 1.4s cubic-bezier(0.3, 1.6, 0.5, 1) both, medalSwing 3s ease-in-out 1.4s infinite;
+}
+@keyframes medalDrop {
+  from { transform: translateY(-160px); }
+  to { transform: none; }
+}
+@keyframes medalSwing {
+  0%, 100% { transform: rotate(3deg); }
+  50% { transform: rotate(-3deg); }
+}
+.medalShine {
+  animation: wingShine 3s ease-in-out 1.6s infinite;
+}
+@keyframes wingShine {
+  from { transform: translateX(-120px); }
+  60%, to { transform: translateX(120px); }
+}
+
+@container (max-width: 420px) {
+  .fold {
+    flex-direction: column;
+  }
+  .panel {
+    min-height: 0;
+  }
+  .panelLeft {
+    transform-origin: center bottom;
+    border-radius: 4px 4px 0 0;
+  }
+  .panelRight {
+    transform-origin: center top;
+    border-radius: 0 0 4px 4px;
+  }
+  .cabin {
+    flex-direction: column;
+  }
+  .card {
+    flex-direction: column;
+  }
+  .cardText {
+    padding-right: 0;
+  }
+  .postmark {
+    right: auto;
+    left: 64px;
+    top: auto;
+    bottom: 14px;
+  }
+  .neonLine {
+    font-size: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrap *,
+  .wrap *::before,
+  .wrap *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

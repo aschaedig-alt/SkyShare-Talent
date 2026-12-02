@@ -1774,6 +1774,33 @@ seconds.
 
 ---
 
+### 109. The monthly birthday email has never gone out for real
+
+**Status:** OPEN
+**Added:** 2026-12-01
+
+The monthly birthday email (Compliments → Celebrations → Monthly birthday email) was built
+and tested on a laptop against a far-off month (June 2027), then that test draft was deleted.
+What was checked: drafting, the animated banner, approve, take back approval, the real send
+REFUSING on a laptop, the daily check skipping an unapproved month, a test copy going to the
+test inbox without changing the draft, the public page and banner refusing a wrong link, and
+the email, page and review screen at desktop, 375px and 329px. What could not be checked from
+a laptop: the real send to company@skyshare.com, the daily check running on the live site,
+how Gmail and Outlook show the email (the banner GIF, the two-across tickets wrapping on a
+phone), and whether the hr@ channel in Front sends as hr@skyshare.com.
+
+The daily check runs at 16:00 UTC: 9am Mountain in winter, 10am in summer (daylight time).
+
+**How to check it:** after it deploys, open the January 2027 draft on the review screen,
+press Send me a test, and read the test in Gmail on a computer and on a phone. Then approve it
+before Jan 1. On Jan 1 after 10am, confirm the email arrived at company@ and the review screen
+says Sent.
+
+**What would count as a pass:** the Jan 1 email arrived once, from hr@, with the banner
+moving and every January birthday on it.
+
+---
+
 ## Closed
 
 ### 104. Rehire and start dates behind work anniversaries

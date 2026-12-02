@@ -113,6 +113,12 @@ export function CelebrationsWorkspace({ data }: { data: CelebrationsData }) {
                 : `${birthdays} birthday${birthdays === 1 ? "" : "s"} and ${anniversaries} work anniversar${anniversaries === 1 ? "y" : "ies"} in the next ${data.windowDays} days. Send a little SkyShare love.`}
             </p>
           </div>
+          <Link
+            href="/compliments/celebrations/monthly"
+            className="inline-flex items-center gap-1.5 rounded-element border border-brand-lea/20 px-3 py-1.5 text-xs font-medium text-brand-lea transition hover:shadow-glow dark:border-white/15 dark:text-slate-200"
+          >
+            ✉️ Monthly birthday email
+          </Link>
         </div>
       </Card>
 
