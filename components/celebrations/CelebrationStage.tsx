@@ -49,8 +49,12 @@ export function CelebrationStage({
     const measure = () => setWin({ w: window.innerWidth, h: window.innerHeight });
     measure();
     window.addEventListener("resize", measure);
-    const saved = Number(window.localStorage.getItem(SPEED_KEY));
-    if (SPEEDS.some((sp) => sp.value === saved)) setSpeed(saved);
+    try {
+      const saved = Number(window.localStorage.getItem(SPEED_KEY));
+      if (SPEEDS.some((sp) => sp.value === saved)) setSpeed(saved);
+    } catch {
+      // storage blocked (Safari "Block all cookies", some in-app browsers): start at 1x
+    }
     return () => window.removeEventListener("resize", measure);
   }, []);
 
